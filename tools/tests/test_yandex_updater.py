@@ -1,4 +1,5 @@
 """Deterministic worker lifecycle tests with injected acquisition and policy."""
+from dataclasses import dataclass
 import importlib.util
 import math
 from pathlib import Path
@@ -9,12 +10,19 @@ import types
 import pytest
 
 
+@dataclass(frozen=True)
+class PolicyCamera:
+  source_id: str
+  source_params: dict
+  allowed_auto_control: bool
+
+
 @pytest.fixture
 def module(monkeypatch):
   policy = types.ModuleType('openpilot.sunnypilot.mapd.yandex_policy')
   def cameras(events, now):
-    return [NS(source_id=e['source_id'], source_params=e, allowed_auto_control=e.get('verified', False))
-            for e in events if e['observed_at'] <= now < e['expires_at']]
+    return [PolicyCamera(source_id=e['source_id'], source_params=e, allowed_auto_control=e.get('verified', False))
+            for e in events if e['observed_at'] <= now + 1 and now < e['expires_at']]
   policy.events_to_cameras = cameras
   monkeypatch.setitem(__import__('sys').modules, policy.__name__, policy)
   spec = importlib.util.spec_from_file_location('_yandex_updater_test', Path(__file__).resolve().parents[2] /

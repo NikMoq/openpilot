@@ -175,9 +175,12 @@ def filter_fresh_yandex(cameras, now):
 def merge_yandex_sources(base, yandex, now):
   """Preserve all existing authority and separate directed provider identities."""
   result = list(base)
+  additions = filter_fresh_yandex(yandex, now)
+  if not additions:
+    return result
   identities = {c.source_id for c in result}
   index = CameraSpatialIndex(result)
-  for camera in filter_fresh_yandex(yandex, now):
+  for camera in additions:
     if camera.source_id in identities:
       continue
     if not yandex_control_evidence(camera):

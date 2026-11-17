@@ -48,15 +48,13 @@ class ProviderRoadGraph:
     path = None
     try:
       if camera.camera_type.startswith('waze:'):
-        from openpilot.sunnypilot.mapd.waze_policy import filter_fresh_waze
-        if not camera.allowed_auto_control or not filter_fresh_waze((camera,), self.now_s):
+        if not self._fresh_camera(camera):
           return None
         event = json.loads(camera.source_params['waze_event'])
         geometry = event['road_geometry']
         maximum = 10000
       elif camera.camera_type.startswith('yandex:'):
-        from openpilot.sunnypilot.mapd.yandex_policy import filter_fresh_yandex
-        if not camera.allowed_auto_control or not filter_fresh_yandex((camera,), self.now_s):
+        if not self._fresh_camera(camera):
           return None
         event = json.loads(camera.source_params['yandex_event'])
         if (event.get('approach_source') != 'yandex_native_route'

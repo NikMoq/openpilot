@@ -1,6 +1,7 @@
 """Bounded background Waze acquisition; never runs HTTP in mapd's publishing loop."""
 from __future__ import annotations
 
+from dataclasses import replace
 import json
 import math
 import os
@@ -87,6 +88,7 @@ class WazeCameraUpdater:
     self._enabled = False
     self._next_attempt = -math.inf
     self._status = None
+    self._snapshot_cache = None
     try:
       path = self.state_dir / "events.json"
       if path.stat().st_size <= 8 * 1024 * 1024:
@@ -113,8 +115,38 @@ class WazeCameraUpdater:
     with self._lock:
       if not self._enabled:
         return ()
-      events = tuple(e.copy() for group in self._events.values() for e in group)
-    return tuple(events_to_cameras(events, self.clock()))
+      groups = tuple(self._events.values())
+      token, now = self._generation, self.clock()
+      cached = self._snapshot_cache
+      valid_time = type(now) in (int, float) and math.isfinite(now)
+      if (valid_time and cached is not None and cached[0] == token and
+          all(a is b for a, b in zip(cached[1], groups, strict=False)) and len(cached[1]) == len(groups) and
+          cached[2] <= now < cached[3]):
+        return tuple(replace(c, source_params=dict(c.source_params)) for c in cached[4])
+      events = tuple(e.copy() for group in groups for e in group)
+    cameras = tuple(events_to_cameras(events, now))
+    deadline = math.inf
+    if valid_time:
+      for event in events:
+        # Every time-dependent admission boundary in waze_policy, including
+        # future observations, road/link evidence and independent source caps.
+        boundaries = [event.get(key) for key in (
+          'observed_at_ms', 'expires_at_ms', 'published_at_ms', 'road_observed_at_ms',
+          'road_limit_expires_at_ms', 'road_camera_observed_at_ms', 'road_camera_expires_at_ms')]
+        observed = event.get('observed_at_ms')
+        if type(observed) in (int, float) and math.isfinite(observed):
+          boundaries.append(observed + (180 if event.get('source_kind') == 'mobile' else 43200) * 1000)
+        for boundary in boundaries:
+          if type(boundary) in (int, float) and math.isfinite(boundary) and boundary / 1000 > now:
+            deadline = min(deadline, boundary / 1000)
+    with self._lock:
+      if (not self._enabled or token != self._generation or len(groups) != len(self._events) or
+          any(a is not b for a, b in zip(groups, self._events.values(), strict=False))):
+        return ()
+      self._snapshot_cache = (token, groups, now, deadline, cameras) if valid_time else None
+      # Keep the cache private: source_params is mutable despite frozen cameras.
+      # Copies share immutable JSON strings, avoiding repeated serialization.
+      return tuple(replace(c, source_params=dict(c.source_params)) for c in cameras)
 
   @staticmethod
   def _moved(a, b):
@@ -128,6 +160,7 @@ class WazeCameraUpdater:
       if bool(enabled) != self._enabled:
         self._enabled = bool(enabled)
         self._generation += 1
+        self._snapshot_cache = None
     if not enabled:
       self._set_status("disabled")
       return False
@@ -196,6 +229,7 @@ class WazeCameraUpdater:
               events = _retain_partial(self._events[kind], events, point, self.clock())
               failures.append("fixed:unsupported_categories")
             self._events[kind] = events
+            self._snapshot_cache = None
             self._last[kind] = self.monotonic()
             self._position[kind] = point
           successful.append(kind)

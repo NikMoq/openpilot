@@ -1,6 +1,7 @@
 """Generation-safe Yandex acquisition; event payloads exist only in bounded RAM."""
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime
 import json
 import math
@@ -30,6 +31,9 @@ class YandexCameraUpdater:
     self._lock = threading.RLock()
     self._generation, self._enabled = 0, False
     self._events, self._written = (), {}
+    self._camera_cache_events = None
+    self._camera_cache_freshness = None
+    self._camera_cache = ()
     self._approach_contexts = ()
     self._worker = None
     self._workers = []
@@ -126,6 +130,7 @@ class YandexCameraUpdater:
     self._generation += 1
     self._worker = None
     self._events = ()
+    self._camera_cache_events, self._camera_cache_freshness, self._camera_cache = None, None, ()
     self._approach_contexts = ()
     self._point = self._heading = None
     self._last = self._next_attempt = -math.inf
@@ -161,13 +166,29 @@ class YandexCameraUpdater:
       if not self._enabled:
         return ()
       events, token = self._events, self._generation
-    cameras = tuple(events_to_cameras(events, self.clock()))
+    now = self.clock()
+    # Admission is time-independent except for observation/expiry. Retain the
+    # exact policy result only while every event remains in the same time state.
+    freshness = tuple(self._number(e.get('observed_at')) and self._number(e.get('expires_at')) and
+                      self._number(now) and e['observed_at'] <= now + 1 and now < e['expires_at'] for e in events)
+    with self._lock:
+      if events is self._camera_cache_events and freshness == self._camera_cache_freshness:
+        cameras = self._camera_cache
+      else:
+        cameras = None
+    if cameras is None:
+      cameras = tuple(events_to_cameras(events, now))
     with self._lock:
       if not self._enabled or token != self._generation or events is not self._events:
         return ()
+      self._camera_cache_events = events
+      self._camera_cache_freshness = freshness
+      self._camera_cache = cameras
       count = len({c.source_params.get('source_id', c.source_id) for c in cameras})
       self._put('Count', count)
-      return cameras
+      # Cameras are frozen, but their Params mapping is mutable. Share only the
+      # immutable evidence strings, never the cache's mapping with a caller.
+      return tuple(replace(c, source_params=dict(c.source_params)) for c in cameras)
 
   @staticmethod
   def _number(value):
@@ -226,6 +247,7 @@ class YandexCameraUpdater:
         self._generation += 1
         self._worker = None
         self._events = ()
+        self._camera_cache_events, self._camera_cache_freshness, self._camera_cache = None, None, ()
         self._approach_contexts = ()
         self._point = None
         self._last = self._next_attempt = -math.inf
@@ -291,7 +313,17 @@ class YandexCameraUpdater:
       key = json.dumps([event.get('source_id'), event.get('travel_direction'), event.get('heading'),
                         event.get('road_variant'), event.get('road_geometry'), event.get('road_heading_deg')], sort_keys=True, separators=(',', ':'))
       merged[key] = event
-    return self._validate(tuple(merged.values()))
+    events = tuple(merged.values())
+    if len(events) > MAX_EVENTS:
+      raise ValueError('event budget/type')
+    # Both inputs already belong to this updater after _validate. Re-encoding
+    # for the aggregate budget must not deep-copy all retained geometry again.
+    size = 0
+    for chunk in json.JSONEncoder(allow_nan=False, separators=(',', ':')).iterencode(events):
+      size += len(chunk.encode())
+      if size > MAX_BYTES:
+        raise ValueError('event byte budget')
+    return events
 
   def _refresh(self, point, heading, token):
     try:
@@ -316,6 +348,7 @@ class YandexCameraUpdater:
         count = len({c.source_params.get('source_id', c.source_id) for c in cameras})
         controls = sum(bool(c.allowed_auto_control) for c in cameras)
         self._events = combined
+        self._camera_cache_events, self._camera_cache_freshness, self._camera_cache = None, None, ()
         self._approach_contexts = self._contexts(combined, self.clock())
         self._last, self._point, self._heading = self.monotonic(), point, heading
         self._failures = self._failures + 1 if partial else 0
