@@ -33,6 +33,66 @@ elif command == "diagd":
     time.sleep(0.5)
   diagd.run(iterations=44, sleep=sleep)
   print("  diagd final:", json.loads((diag_root() / "status.json").read_text())["state"])
+elif command == "transports":
+  from dataclasses import replace
+  from openpilot.sunnypilot.diag.config import load_config
+  transport.BACKOFF_S = (1.,)
+  config = load_config()
+  failures = []
+  for relay in config.servers:
+    if relay.transport is None:
+      continue
+    single = replace(config, servers=(relay,))
+    supervisor = transport.TunnelSupervisor(single, diag_root())
+    deadline, state = time.monotonic() + 30, None
+    while time.monotonic() < deadline:
+      state = supervisor.step(True)["state"]
+      if state == "connected":
+        break
+      time.sleep(0.5)
+    login = subprocess.run(["ssh", "-i", "/root/home_key", "-p", "22001", "-o", "StrictHostKeyChecking=no",
+                            "-o", "UserKnownHostsFile=/dev/null", "-o", "BatchMode=yes", "-o", "LogLevel=ERROR",
+                            "-o", "ConnectTimeout=10", "comma@127.0.0.1", "echo DEVICE_OK"],
+                           capture_output=True, text=True, timeout=30)
+    ok = state == "connected" and "DEVICE_OK" in login.stdout
+    print(f"  {relay.name:<22} {relay.transport['protocol']:<14} {'OK' if ok else 'FAIL'} ({state})", flush=True)
+    if not ok:
+      failures.append(relay.name)
+    supervisor.stop()
+    time.sleep(1)
+  if failures:
+    sys.exit("transports failed: " + ", ".join(failures))
+elif command == "egress":
+  from dataclasses import replace
+  from openpilot.sunnypilot.diag import egress
+  from openpilot.sunnypilot.diag.config import EgressConfig, load_config
+  config = load_config()
+  for protocol in ("vless-reality", "hysteria2"):
+    relay = next(s for s in config.servers if s.transport and s.transport["protocol"] == protocol)
+    routes = (("osm", "bridge"), ("updates", "auto"))
+    manager = egress.EgressManager(replace(config, egress=EgressConfig(relay.name, routes, 1088)), diag_root())
+    status = manager.step()
+    assert status["bridge"] == "up", status
+    proxy = subprocess.run(["git", "config", "--local", egress.GIT_KEY], cwd=os.environ["DIAG_OPENPILOT_DIR"],
+                           capture_output=True, text=True).stdout.strip()
+    osm_env = egress.osm_env_path().read_text()
+    public = subprocess.run(["curl", "-s", "-o", "/dev/null", "-w", "%{http_code}", "--max-time", "20",
+                             "--socks5-hostname", "127.0.0.1:1088", "https://github.com"], capture_output=True, text=True).stdout
+    private = subprocess.run(["curl", "-s", "-o", "/dev/null", "-w", "%{http_code}", "--max-time", "8",
+                              "--socks5-hostname", "127.0.0.1:1088", "http://172.17.0.1:80"], capture_output=True, text=True).stdout
+    other_port = subprocess.run(["curl", "-s", "-o", "/dev/null", "-w", "%{http_code}", "--max-time", "8",
+                                 "--socks5-hostname", "127.0.0.1:1088", "http://portquiz.net:8080"], capture_output=True, text=True).stdout
+    blocked = f"private 172.17.0.1 -> {private or 'refused'}; port 8080 -> {other_port or 'refused'}"
+    print(f"  {protocol}: bridge up; github.com via bridge -> HTTP {public}; {blocked}")
+    print(f"    git {egress.GIT_KEY}={proxy}; osm.env: {osm_env.splitlines()[0] if osm_env else '(empty)'}")
+    assert public in ("200", "301", "302"), public
+    assert private in ("", "000"), private
+    assert other_port in ("", "000"), other_port
+    assert proxy == "socks5h://127.0.0.1:1088" and "HTTPS_PROXY=socks5://127.0.0.1:1088" in osm_env
+    manager.stop()
+    assert egress.osm_env_path().read_text() == ""
+    assert subprocess.run(["git", "config", "--local", egress.GIT_KEY], cwd=os.environ["DIAG_OPENPILOT_DIR"]).returncode == 1
+  print("  egress: OK (routes applied while up, reverted to direct on stop; private nets and other ports refused)")
 elif command == "gitlab":
   def git(*args, cwd):
     subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True)

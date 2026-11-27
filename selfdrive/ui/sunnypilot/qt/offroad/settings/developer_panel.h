@@ -7,6 +7,7 @@
 #pragma once
 #include <QFile>
 #include <QFileInfo>
+#include <QTimer>
 
 #include "selfdrive/ui/qt/offroad/developer_panel.h"
 
@@ -23,8 +24,16 @@ private:
   Params params;
   ParamControlSP *showAdvancedControls;
 
+  // Remote diagnostics channel and download bridge (sunnypilot/diag)
+  ButtonControlSP *diagAccessBtn;
+  LabelControlSP *diagServerLabel;
+  LabelControlSP *diagUpdatesLabel;
+  LabelControlSP *diagOsmLabel;
+  QTimer *diagTimer;
+
 private slots:
   void updateToggles(bool offroad);
+  void refreshDiag();
 
 protected:
   void showEvent(QShowEvent *event) override;

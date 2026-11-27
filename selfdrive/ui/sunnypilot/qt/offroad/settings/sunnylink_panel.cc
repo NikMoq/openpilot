@@ -64,7 +64,7 @@ SunnylinkPanel::SunnylinkPanel(QWidget *parent) : QFrame(parent) {
 
   list->addItem(titleLayout);
 
-  QString sunnylinkEnabledBtnDesc = tr("This is the master switch, it will allow you to cutoff any sunnylink requests should you want to do that.");
+  QString sunnylinkEnabledBtnDesc = tr("Master switch for all sunnylink activity. Keep it OFF on unofficial devices (comma 3 clones such as Mr.One): sunnylink cannot register there and its background service only wastes memory.");
   sunnylinkEnabledBtn = new ParamControl(
     "SunnylinkEnabled",
     tr("Enable sunnylink"),

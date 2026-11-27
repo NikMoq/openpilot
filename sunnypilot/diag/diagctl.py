@@ -16,6 +16,8 @@
 from __future__ import annotations
 
 import argparse
+import base64
+import binascii
 import json
 import re
 import sys
@@ -64,10 +66,76 @@ def normalize_host_key(text: str) -> str:
   return text.strip()
 
 
+LADDER = ("vless-reality", "hysteria2", "vless-xhttp", "vless-grpc", "vless-ws", "shadowsocks")
+
+
+def relays_from_import(blob: str, remote_port: int) -> list[RelayServer]:
+  """Relays from `setup_relay.sh export`: every transport, most robust first, plain SSH last."""
+  try:
+    data = json.loads(base64.b64decode(blob.strip(), validate=True))
+  except (ValueError, binascii.Error):
+    raise ConfigError("import string is not valid base64 JSON") from None
+  if not isinstance(data, dict) or data.get("v") != 1 or not isinstance(data.get("transports"), list):
+    raise ConfigError("unsupported import string")
+  name, user = data.get("name", "vps"), data.get("user", "tunnel")
+  host_key = normalize_host_key(str(data.get("host_key", "")))
+  relays = []
+  ordered = sorted(data["transports"], key=lambda t: (bool(isinstance(t, dict) and t.get("cdn")),
+                                                     LADDER.index(t["protocol"]) if isinstance(t, dict) and t.get("protocol") in LADDER else 99))
+  for raw in ordered:
+    if not isinstance(raw, dict):
+      raise ConfigError("invalid transport entry")
+    label = f"{name}-{raw.get('protocol')}" + ("-cdn" if raw.get("cdn") else "")
+    transport = {key: value for key, value in raw.items() if key != "cdn"}
+    relays.append(RelayServer(label[:32], "127.0.0.1", 22, user, remote_port, host_key, None, transport))
+  address, ssh_port = data.get("address"), data.get("ssh_port", 22)
+  if address:
+    relays.append(RelayServer(f"{name}-ssh"[:32], address, ssh_port, user, remote_port, host_key))
+  return relays
+
+
+def route(args, root: Path) -> int:
+  try:
+    config = load_config(root)
+  except ConfigError as error:
+    print(f"Ошибка конфигурации: {error}")
+    return 1
+  egress = config.egress
+  relay = args.relay or (egress.relay if egress else next((s.name for s in config.servers if s.transport), None))
+  if relay is None:
+    print("Нет сервера с транспортом для моста: добавьте его через setup --import")
+    return 1
+  routes = dict(egress.routes) if egress else {}
+  if args.target:
+    routes[args.target] = args.mode
+  payload = config_to_payload(config)
+  payload["egress"] = {"relay": relay, "routes": routes, "socks_port": egress.socks_port if egress else 1088}
+  try:
+    parse_config(payload)
+  except ConfigError as error:
+    print(f"Ошибка: {error}")
+    return 1
+  atomic_write(root / "config.json", (json.dumps(payload, indent=2) + "\n").encode())
+  audit("route_config", root=root, relay=relay, **{f"route_{k}": v for k, v in routes.items()})
+  print(f"Мост: {relay}; маршруты: " + (", ".join(f"{k}={v}" for k, v in sorted(routes.items())) or "все напрямую"))
+  return 0
+
+
 def setup(args, root: Path) -> int:
   ensure_dirs(root)
-  server = RelayServer(args.name, args.host, args.port, args.user, args.remote_port, normalize_host_key(args.host_key),
-                       args.proxy_command)
+  if args.import_blob:
+    try:
+      new_servers = tuple(relays_from_import(args.import_blob, args.remote_port))
+    except ConfigError as error:
+      print(f"Ошибка: {error}")
+      return 1
+  else:
+    if not args.host or not args.host_key:
+      print("Нужно --host и --host-key, либо --import")
+      return 1
+    new_servers = (RelayServer(args.name, args.host, args.port, args.user, args.remote_port, normalize_host_key(args.host_key),
+                               args.proxy_command),)
+  server = new_servers[0]
   existing = None
   if args.add:
     try:
@@ -75,11 +143,12 @@ def setup(args, root: Path) -> int:
     except ConfigError:
       existing = None
   if existing is not None:
-    servers = tuple(s for s in existing.servers if s.name != server.name) + (server,)
+    names = {s.name for s in new_servers}
+    servers = tuple(s for s in existing.servers if s.name not in names) + new_servers
     config = replace(existing, servers=servers, always_on=args.always_on or existing.always_on,
                      local_port=args.local_port if args.local_port is not None else existing.local_port)
   else:
-    config = DiagConfig((server,), local_port=args.local_port if args.local_port is not None else 22,
+    config = DiagConfig(new_servers, local_port=args.local_port if args.local_port is not None else 22,
                         device_name=args.device_name, always_on=args.always_on)
   payload = config_to_payload(config)
   try:
@@ -94,7 +163,9 @@ def setup(args, root: Path) -> int:
   if args.home_key:
     added = authorize_home_key(args.home_key)
     print("Домашний ключ добавлен в SSH-ключи устройства" if added else "Домашний ключ уже есть на устройстве")
-  print(f"Настройки записаны: {root / 'config.json'} (always_on={config.always_on})")
+  print(f"Настройки записаны: {root / 'config.json'} (always_on={config.always_on}); серверов: {len(config.servers)}")
+  for relay in new_servers:
+    print(f"  {relay.name}: " + (relay.transport["protocol"] if relay.transport else f"ssh {relay.host}:{relay.port}"))
   print("\nНа сервере выполните (добавит ключ устройства с ограничениями):")
   print(f'  sudo bash setup_relay.sh add-device "{public}" {server.remote_port}')
   print("\nили вручную в ~tunnel/.ssh/authorized_keys:\n  " + server_authorized_line(public, server.remote_port))
@@ -114,8 +185,9 @@ def main(argv=None, root: Path | None = None) -> int:
   sub.add_parser("bundle")
   sub.add_parser("live")
   conf = sub.add_parser("setup")
-  conf.add_argument("--host", required=True)
-  conf.add_argument("--host-key", required=True, help='ключ сервера: "ssh-ed25519 AAAA..." (ssh-keyscan)')
+  conf.add_argument("--import", dest="import_blob", default=None, help="строка из setup_relay.sh export (все транспорты)")
+  conf.add_argument("--host", default=None)
+  conf.add_argument("--host-key", default=None, help='ключ сервера: "ssh-ed25519 AAAA..." (ssh-keyscan)')
   conf.add_argument("--port", type=int, default=443)
   conf.add_argument("--user", default="tunnel")
   conf.add_argument("--remote-port", type=int, default=22001)
@@ -126,6 +198,10 @@ def main(argv=None, root: Path | None = None) -> int:
   conf.add_argument("--always-on", action="store_true", help="канал поднят всегда, пока comma работает")
   conf.add_argument("--add", action="store_true", help="добавить сервер к существующим")
   conf.add_argument("--home-key", default=None, help="публичный ключ вашего ПК для входа на устройство")
+  rt = sub.add_parser("route", help="маршрут загрузок: напрямую / через мост / авто")
+  rt.add_argument("target", nargs="?", choices=("updates", "osm"))
+  rt.add_argument("mode", nargs="?", choices=("direct", "bridge", "auto"), default="auto")
+  rt.add_argument("--relay", default=None, help="сервер с транспортом для моста")
   for name in ("update", "rollback"):
     cmd = sub.add_parser(name)
     if name == "update":
@@ -137,6 +213,8 @@ def main(argv=None, root: Path | None = None) -> int:
 
   if args.command == "setup":
     return setup(args, root)
+  if args.command == "route":
+    return route(args, root)
   if args.command == "live":
     print(json.dumps(devops.live_snapshot(root=root), ensure_ascii=False, indent=2))
     return 0
