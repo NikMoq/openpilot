@@ -10,8 +10,47 @@ import threading
 import time
 from pathlib import Path
 
+from openpilot.sunnypilot.mapd.waze.backend import ROAD_LOOKUP_UNAVAILABLE
 from openpilot.sunnypilot.mapd.waze.clock import utc_now_s
+from openpilot.sunnypilot.mapd.waze.road_match import _EVIDENCE_KEYS
 from openpilot.sunnypilot.mapd.waze_policy import events_to_cameras
+from openpilot.sunnypilot.mapd.worker_priority import lower_current_thread_priority
+
+# The RT session refuses a new viewport within 30 s (rt.RTClient.min_interval_s);
+# asking earlier only produced a ThrottledError and a 30 s penalty for both kinds.
+MOBILE_MIN_INTERVAL_S = 30.
+
+
+def _carry_road_evidence(old_events, new_events):
+  """Keep previously verified road evidence when this refresh could not look it up.
+
+  A road-window request lost to a network drop, the 45 s budget or the 32-lookup
+  cap used to replace still-valid evidence with "unknown", downgrading a camera
+  to warning-only although its posted limit was verified minutes ago. Only the
+  updater's own verified evidence for the same report at the same coordinates is
+  reused, with its original road timestamps: policy still expires it after
+  ROAD_LIMIT_TTL_MS, nothing is rejuvenated. Completed lookups always win.
+  """
+  previous = {}
+  for event in old_events:
+    if event.get("road_match_status") == "verified":
+      previous.setdefault(event.get("source_id"), []).append(event)
+  if not previous:
+    return new_events
+  result = []
+  for event in new_events:
+    if event.get("road_match_reason") != ROAD_LOOKUP_UNAVAILABLE:
+      result.append(event)
+      continue
+    matches = [old for old in previous.get(event.get("source_id"), ())
+               if old.get("latitude") == event.get("latitude") and old.get("longitude") == event.get("longitude")]
+    if not matches:
+      result.append(event)
+      continue
+    raw = {key: value for key, value in event.items() if key not in _EVIDENCE_KEYS}
+    for old in matches:
+      result.append({**raw, **{key: value for key, value in old.items() if key in _EVIDENCE_KEYS}})
+  return result
 
 
 def _prepare_snapshot(path, events):
@@ -81,6 +120,7 @@ class WazeCameraUpdater:
     self.backend = backend
     self._events = {"fixed": [], "mobile": []}
     self._last = {"fixed": -math.inf, "mobile": -math.inf}
+    self._attempted = {"fixed": -math.inf, "mobile": -math.inf}
     self._position = {"fixed": None, "mobile": None}
     self._lock = threading.Lock()
     self._worker = None
@@ -175,9 +215,12 @@ class WazeCameraUpdater:
       return False
     point = (latitude, longitude)
     kinds = [kind for kind, period in (("fixed", 120), ("mobile", 60))
-             if now - self._last[kind] >= period or self._moved(self._position[kind], point)]
+             if (now - self._last[kind] >= period or self._moved(self._position[kind], point)) and
+             (kind != "mobile" or now - self._attempted[kind] >= MOBILE_MIN_INTERVAL_S)]
     if not kinds:
       return False
+    for kind in kinds:
+      self._attempted[kind] = now
     token = self._generation
     self._set_status("downloading Waze")
     self._worker = threading.Thread(target=self._refresh, args=(point, kinds, token), daemon=True, name="waze-camera-fetch")
@@ -194,6 +237,7 @@ class WazeCameraUpdater:
         return token == self._generation and self._enabled
 
     try:
+      lower_current_thread_priority()
       with self._lock:
         if token != self._generation or not self._enabled:
           return
@@ -207,8 +251,12 @@ class WazeCameraUpdater:
         try:
           result = getattr(self.backend, "fetch_" + kind)(*point, 5000)
           coverage_gap = kind == "fixed" and result.loaded_tiles != result.requested_tiles
-          partial_fixed = kind == "fixed" and result.unknown_count > 0 and not coverage_gap
-          if coverage_gap or ((not result.complete or result.unknown_count) and not partial_fixed):
+          if coverage_gap and result.loaded_tiles <= 0:
+            raise ValueError("incomplete Waze coverage")
+          # Missing tiles no longer discard the verified ones; their previous
+          # fresh records are retained below with original timestamps.
+          partial_fixed = kind == "fixed" and (result.unknown_count > 0 or coverage_gap)
+          if (not result.complete or result.unknown_count) and not partial_fixed:
             raise ValueError("incomplete Waze coverage")
           events = [dict(e) for e in result.events]
           if len(events) > 5000 or any(e.get("source_kind") != kind for e in events):
@@ -224,10 +272,21 @@ class WazeCameraUpdater:
           with self._lock:
             if token != self._generation or not self._enabled:
               return
+            events = _carry_road_evidence(self._events[kind], events)[:5000]
             if partial_fixed:
               # Unknown categories do not invalidate independently decoded records.
-              events = _retain_partial(self._events[kind], events, point, self.clock())
-              failures.append("fixed:unsupported_categories")
+              old = self._events[kind]
+              loaded_ids = getattr(result, "loaded_tile_ids", None)
+              if coverage_gap and loaded_ids:
+                # Freshly verified tiles replace their old records entirely;
+                # only tiles that failed this time keep previous records.
+                loaded = set(loaded_ids)
+                old = [item for item in old if item.get("tile_id") not in loaded]
+              events = _retain_partial(old, events, point, self.clock())
+              if result.unknown_count:
+                failures.append("fixed:unsupported_categories")
+              if coverage_gap:
+                failures.append("fixed:incomplete_coverage")
             self._events[kind] = events
             self._snapshot_cache = None
             self._last[kind] = self.monotonic()

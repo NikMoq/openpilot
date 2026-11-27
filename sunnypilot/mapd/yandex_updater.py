@@ -9,6 +9,7 @@ from pathlib import Path
 import threading
 import time
 
+from openpilot.sunnypilot.mapd.worker_priority import lower_current_thread_priority
 from openpilot.sunnypilot.mapd.yandex_policy import events_to_cameras
 
 MAX_EVENTS = 5000
@@ -59,6 +60,7 @@ class YandexCameraUpdater:
 
   def _probe(self, token):
     try:
+      lower_current_thread_priority()  # The probe child inherits this thread's policy.
       if not self._probe_current(token):
         return
       probe = self._connectivity_probe
@@ -327,6 +329,7 @@ class YandexCameraUpdater:
 
   def _refresh(self, point, heading, token):
     try:
+      lower_current_thread_priority()  # The acquisition child inherits this thread's policy.
       if not self._current(token):
         return
       with self._lock:

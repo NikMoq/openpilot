@@ -114,12 +114,24 @@ def test_disable_during_request_discards_late_result_without_blocking(tmp_path):
   assert p.values['SpeedCameraWazeStatus'] == 'disabled'
 
 
-def test_incomplete_fixed_coverage_is_not_successful_empty_refresh(tmp_path):
+def test_incomplete_fixed_coverage_is_reported_partial_not_complete(tmp_path):
   class Partial(Backend):
     def fetch_fixed(self, *args):
-      return NS(events=[], complete=True, unknown_count=0, loaded_tiles=1, requested_tiles=2)
+      return NS(events=[], complete=False, unknown_count=0, loaded_tiles=1, requested_tiles=2)
 
   u, p, _, _, _ = updater(tmp_path, Partial())
+  refresh(u)
+  assert p.values['SpeedCameraWazeError'] == 'fixed:incomplete_coverage'
+  assert p.values['SpeedCameraWazeStatus'].startswith('partial')
+  assert len(u.snapshot()) == 1
+
+
+def test_fixed_coverage_with_no_loaded_tile_is_failure(tmp_path):
+  class Empty(Backend):
+    def fetch_fixed(self, *args):
+      return NS(events=[], complete=False, unknown_count=0, loaded_tiles=0, requested_tiles=2)
+
+  u, p, _, _, _ = updater(tmp_path, Empty())
   refresh(u)
   assert p.values['SpeedCameraWazeError'] == 'fixed:ValueError'
   assert len(u.snapshot()) == 1

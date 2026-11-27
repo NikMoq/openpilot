@@ -27,6 +27,8 @@ class AcquisitionResult:
   region: str = "row"
   # Successful transport/coverage is not a guarantee that Waze knows every camera.
   inventory_complete: bool = False
+  # Fixed tiles actually verified in this result (partial coverage keeps the rest).
+  loaded_tile_ids: tuple[int, ...] = ()
 
 
 class WazeBackend:
@@ -46,7 +48,9 @@ class WazeBackend:
   def fetch_mobile(self, lat: float, lon: float, radius_m: float, timeout_s: float = 120) -> AcquisitionResult:
     with self._lock:
       region = region_for(lat, lon)
-      client = self._sessions.setdefault(region, RTClient(self._store, region, self._transport, self._clock, self._monotonic))
+      client = self._sessions.get(region)
+      if client is None:
+        client = self._sessions[region] = RTClient(self._store, region, self._transport, self._clock, self._monotonic)
       return AcquisitionResult(**client.fetch(lat, lon, radius_m, timeout_s))
 
   def enrich_events(self, events: list[dict], timeout_s: float = 45, *, should_continue=None, center=None) -> list[dict]:
@@ -81,7 +85,7 @@ class WazeBackend:
           continue
         if attempted >= 32 or remaining <= 0:
           self.road_error_count += 1
-          output.append(annotate_road_limit(event, (), int(self._clock() * 1000)))
+          output.append(_lookup_unavailable(event, int(self._clock() * 1000)))
           continue
         attempted += 1
         try:
@@ -95,5 +99,20 @@ class WazeBackend:
             output.append(annotate_road_limit(event, roads.segments, now_ms, camera_links=roads.camera_links))
         except (OSError, ValueError, TimeoutError):
           self.road_error_count += 1
-          output.append(annotate_road_limit(event, (), int(self._clock() * 1000)))
+          output.append(_lookup_unavailable(event, int(self._clock() * 1000)))
       return output
+
+
+ROAD_LOOKUP_UNAVAILABLE = "road_lookup_unavailable"
+
+
+def _lookup_unavailable(event, now_ms):
+  """No road evidence because the lookup did not run/complete (network, budget).
+
+  Distinct from a completed lookup that found no unique road, so the updater can
+  keep its own previously verified, still-fresh evidence instead of erasing it.
+  """
+  result = annotate_road_limit(event, (), now_ms)
+  if result.get("road_match_status") == "unknown":
+    result["road_match_reason"] = ROAD_LOOKUP_UNAVAILABLE
+  return result

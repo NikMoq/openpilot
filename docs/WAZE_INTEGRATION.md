@@ -71,6 +71,25 @@ Mobile observations expire after at most 180 seconds; fixed observations after
 never rejuvenate source timestamps. Bulk JSON writes and fsync do not block the
 publisher's snapshot lock. Disabling Waze discards in-flight late publication.
 
+## Lossy mobile networks (27 November 2026)
+
+- Fixed tiles are validated and accepted per tile. A failed batch or a single
+  malformed tile no longer discards the whole 5 km query; only verified tiles are
+  cached and returned (`loaded_tile_ids`). The updater replaces records of the
+  reloaded tiles and keeps previous fresh records of tiles that failed, with
+  their original timestamps (`fixed:incomplete_coverage`). Zero loaded tiles is
+  still a failure.
+- A road lookup that did not run or complete is marked
+  `road_lookup_unavailable` (distinct from a completed lookup with no unique
+  road). The updater then keeps its own previously verified evidence for the
+  same report and coordinates, unchanged; policy still expires it 5 minutes
+  after the road observation.
+- On a network error a cached road window still inside its 5-minute lifetime is
+  used with its original observation time.
+- Mobile RT requests are spaced at least 30 s apart, matching the RT session's
+  own throttle, so movement no longer triggers ThrottledError penalties.
+- Worker threads drop SCHED_FIFO inherited from mapd_manager.
+
 ## Source evidence
 
 Waze's official editor SDK exposes forward/reverse limits and directed geometry:

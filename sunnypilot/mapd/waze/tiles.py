@@ -162,6 +162,7 @@ class FixedTileClient:
       raise ValueError("Waze fixed-camera timeout must be positive")
     deadline, now_ms = self.monotonic() + timeout_s, round(self.clock() * 1000)
     decoded, missing, observed = {}, [], {}
+    last_error = None
     try:
       for identifier in expected:
         path = self.cache_dir / f"{region}_{identifier}.wdf"
@@ -175,27 +176,48 @@ class FixedTileClient:
         except (OSError, ValueError):
           pass
         missing.append(identifier)
+      # A lost batch (mobile network drop, timeout, malformed framing) or one
+      # undecodable tile used to discard every fixed camera of the whole 5 km
+      # query. Strict validation still applies per batch frame and per tile;
+      # only verified tiles are cached and returned, the rest are reported as
+      # missing coverage so the caller can keep its previous fresh records.
       for index in range(0, len(missing), BATCH_SIZE):
         batch = missing[index:index + BATCH_SIZE]
         remaining = deadline - self.monotonic()
         if remaining <= 0:
-          raise TimeoutError("Waze fixed-camera acquisition deadline exceeded")
+          last_error = TimeoutError("Waze fixed-camera acquisition deadline exceeded")
+          break
         host_region = "am" if region == "na" else region
         url = f"https://ctilesgcs-{host_region}.waze.com/TileServer/multi-get?reqtype=tileBatch&protocol=2&num={len(batch)}&variation=PARTIAL_SIMPLIFICATION"
         url += "".join(f"&t{i}={identifier}&v{i}=0&p{i}=42" for i, identifier in enumerate(batch))
-        frames = split_batch(self.transport(url, timeout_s=remaining, max_bytes=MAX_BYTES), batch)
-        verified = {identifier: parse_tile(frames[identifier], identifier) for identifier in batch}
+        try:
+          frames = split_batch(self.transport(url, timeout_s=remaining, max_bytes=MAX_BYTES), batch)
+        except (OSError, ValueError) as error:  # TimeoutError and transport errors are OSError.
+          last_error = error
+          continue
         batch_at = round(self.clock() * 1000)
         for identifier in batch:
-          _atomic_write(self.cache_dir / f"{region}_{identifier}.wdf", frames[identifier], batch_at)
+          try:
+            cameras = parse_tile(frames[identifier], identifier)
+          except ValueError as error:
+            last_error = error
+            continue
+          try:
+            _atomic_write(self.cache_dir / f"{region}_{identifier}.wdf", frames[identifier], batch_at)
+          except OSError:
+            pass  # Verified data stays usable for this query even if the cache write fails.
           observed[identifier] = batch_at
-        decoded.update(verified)
-      if decoded.keys() != set(expected):
-        raise ValueError("Incomplete Waze fixed-camera coverage")
+          decoded[identifier] = cameras
+      if not decoded and last_error is not None:
+        try:
+          raise last_error
+        finally:
+          last_error = None  # Break the exception/frame cycle; mapd runs with gc disabled.
+      last_error = None
       events, unknown = [], 0
       categories = {2: "SPEED_CAMERA", 3: "DUMMY_CAMERA", 4: "RED_LIGHT_CAMERA"}
       for identifier in expected:
-        for camera in decoded[identifier]:
+        for camera in decoded.get(identifier, ()):
           category = camera["category_raw"]
           unknown += category not in categories
           observed_at = observed[identifier]
@@ -206,7 +228,9 @@ class FixedTileClient:
                          "published_at_ms": None, "observed_at_ms": observed_at, "expires_at_ms": observed_at + CACHE_TTL_MS,
                          "speed_unit": None, "speed_limit_kph": None, "street": None, "city": None})
       return {"events": events, "requested_tiles": len(expected), "loaded_tiles": len(decoded), "unknown_count": unknown,
-              "observed_at_ms": min(observed.values(), default=now_ms), "complete": unknown == 0, "region": region}
+              "observed_at_ms": min(observed.values(), default=now_ms),
+              "complete": unknown == 0 and len(decoded) == len(expected), "region": region,
+              "loaded_tile_ids": tuple(sorted(decoded))}
     finally:
       files = [path for path in self.cache_dir.iterdir() if _CACHE_NAME.fullmatch(path.name) and path.is_file() and not path.is_symlink()]
       for path in sorted(files, key=lambda path: path.stat().st_mtime)[:-MAX_CACHE_FILES]:
