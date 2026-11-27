@@ -100,7 +100,10 @@ class SessionGate:
     if stamp != self._config_stamp:
       self._config_stamp = stamp
       try:
-        self._always_on = stamp is not None and load_config(root).always_on
+        config = load_config(root) if stamp is not None else None
+        # Always-on remote access, or downloads routed through the bridge.
+        self._always_on = config is not None and (config.always_on or (
+          config.egress is not None and any(mode != "direct" for _, mode in config.egress.routes)))
       except ConfigError:
         self._always_on = False
     return self._always_on

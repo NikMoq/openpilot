@@ -7,6 +7,8 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from openpilot.sunnypilot.diag.protocols import TransportError, validate_transport
+
 SCHEMA_VERSION = 1
 MAX_CONFIG_BYTES = 64 * 1024
 MAX_SERVERS = 8
@@ -69,6 +71,9 @@ class RelayServer:
   remote_port: int
   host_key: str
   proxy_command: str | None = None
+  # Obfuscating transport (protocols.validate_transport); SSH then targets the
+  # relay's own sshd (host/port as seen from the server, usually 127.0.0.1:22).
+  transport: dict | None = None
 
 
 @dataclass(frozen=True)
@@ -79,6 +84,27 @@ class DiagConfig:
   # Owner choice: keep the tunnel up whenever the device runs (remote development
   # while driving), instead of only during a time-limited session.
   always_on: bool = False
+  egress: EgressConfig | None = None
+
+
+EGRESS_ROUTES = ("updates", "osm")
+ROUTE_MODES = ("direct", "bridge", "auto")
+
+
+@dataclass(frozen=True)
+class EgressConfig:
+  """Device downloads through the bridge: per-destination route choice.
+
+  relay names the transport-capable relay whose helper serves a local SOCKS5
+  proxy; routes map a destination class to direct / bridge / auto (bridge when
+  it is up, otherwise direct).
+  """
+  relay: str
+  routes: tuple[tuple[str, str], ...]
+  socks_port: int = 1088
+
+  def route(self, name: str) -> str:
+    return dict(self.routes).get(name, "direct")
 
 
 def _port(value, field):
@@ -109,8 +135,16 @@ def parse_config(payload) -> DiagConfig:
     proxy = item.get("proxy_command")
     if proxy is not None and (not isinstance(proxy, str) or not 1 <= len(proxy) <= 512 or any(c in proxy for c in "\r\n\0")):
       raise ConfigError(f"{name}: invalid proxy_command")
+    transport = item.get("transport")
+    if transport is not None:
+      if proxy is not None:
+        raise ConfigError(f"{name}: use either transport or proxy_command")
+      try:
+        transport = validate_transport(transport)
+      except TransportError as error:
+        raise ConfigError(f"{name}: {error}") from None
     servers.append(RelayServer(name, host, _port(item.get("port", 22), f"{name}.port"), user,
-                               _port(item.get("remote_port"), f"{name}.remote_port"), key.strip(), proxy))
+                               _port(item.get("remote_port"), f"{name}.remote_port"), key.strip(), proxy, transport))
     names.add(name)
   device = payload.get("device_name", "comma")
   if not isinstance(device, str) or not _NAME.match(device):
@@ -118,7 +152,24 @@ def parse_config(payload) -> DiagConfig:
   always_on = payload.get("always_on", False)
   if type(always_on) is not bool:
     raise ConfigError("always_on must be true or false")
-  return DiagConfig(tuple(servers), _port(payload.get("local_port", 22), "local_port"), device, always_on)
+  return DiagConfig(tuple(servers), _port(payload.get("local_port", 22), "local_port"), device, always_on,
+                    _parse_egress(payload.get("egress"), servers))
+
+
+def _parse_egress(raw, servers) -> EgressConfig | None:
+  if raw is None:
+    return None
+  if not isinstance(raw, dict):
+    raise ConfigError("egress must be an object")
+  relay = raw.get("relay")
+  server = next((s for s in servers if s.name == relay), None)
+  if server is None or server.transport is None:
+    raise ConfigError("egress.relay must name a relay with a transport")
+  routes = raw.get("routes", {})
+  if not isinstance(routes, dict) or any(k not in EGRESS_ROUTES or v not in ROUTE_MODES for k, v in routes.items()):
+    raise ConfigError(f"egress.routes: keys {EGRESS_ROUTES}, values {ROUTE_MODES}")
+  port = _port(raw.get("socks_port", 1088), "egress.socks_port")
+  return EgressConfig(relay, tuple(sorted(routes.items())), port)
 
 
 def config_to_payload(config: DiagConfig) -> dict:
@@ -128,9 +179,15 @@ def config_to_payload(config: DiagConfig) -> dict:
             "remote_port": server.remote_port, "host_key": server.host_key}
     if server.proxy_command:
       item["proxy_command"] = server.proxy_command
+    if server.transport:
+      item["transport"] = dict(server.transport)
     servers.append(item)
-  return {"schema_version": SCHEMA_VERSION, "device_name": config.device_name, "local_port": config.local_port,
-          "always_on": config.always_on, "servers": servers}
+  payload = {"schema_version": SCHEMA_VERSION, "device_name": config.device_name, "local_port": config.local_port,
+             "always_on": config.always_on, "servers": servers}
+  if config.egress is not None:
+    payload["egress"] = {"relay": config.egress.relay, "routes": dict(config.egress.routes),
+                         "socks_port": config.egress.socks_port}
+  return payload
 
 
 def config_stamp(root: Path | None = None):

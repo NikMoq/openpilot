@@ -5,6 +5,10 @@
  * See the LICENSE.md file in the root directory for more details.
  */
 #include "selfdrive/ui/sunnypilot/qt/offroad/settings/developer_panel.h"
+
+#include <algorithm>
+
+#include "selfdrive/ui/sunnypilot/qt/diag_channel.h"
 #include "selfdrive/ui/sunnypilot/qt/widgets/external_storage.h"
 
 DeveloperPanelSP::DeveloperPanelSP(SettingsWindow *parent) : DeveloperPanel(parent) {
@@ -56,7 +60,96 @@ DeveloperPanelSP::DeveloperPanelSP(SettingsWindow *parent) : DeveloperPanel(pare
   });
   addItem(errorLogBtn);
 
+  // Remote diagnostics: owner SSH access through the owner's relay server and the
+  // download bridge. Set up once with diagctl (docs/REMOTE_DIAG.md); this panel
+  // only shows the state and starts/stops a time-limited session.
+  diagAccessBtn = new ButtonControlSP(tr("Remote access"), tr("ENABLE"),
+    tr("SSH access to this device through your own relay server, resistant to DPI and blocking. "
+       "Set it up once with diagctl setup (docs/REMOTE_DIAG.md). The channel turns itself off when the selected time ends."));
+  connect(diagAccessBtn, &ButtonControlSP::clicked, [=]() {
+    if (diag_channel::sessionRemaining() > 0) {
+      if (ConfirmationDialog::confirm(tr("Turn off remote access now?"), tr("Turn Off"), this)) {
+        diag_channel::disableSession();
+      }
+    } else {
+      const QStringList options{tr("1 hour"), tr("4 hours"), tr("24 hours")};
+      const QString choice = MultiOptionDialog::getSelection(tr("Enable remote access for"), options, "", this);
+      const int index = options.indexOf(choice);
+      if (index >= 0) {
+        diag_channel::enableSession(QList<int>{3600, 4 * 3600, 24 * 3600}.at(index));
+      }
+    }
+    refreshDiag();
+  });
+  addItem(diagAccessBtn);
+
+  diagServerLabel = new LabelControlSP(tr("Relay server"), "",
+    tr("Transports are tried in order: VLESS Reality, Hysteria2, XHTTP, gRPC, WebSocket, Shadowsocks-2022, CDN, plain SSH."));
+  addItem(diagServerLabel);
+
+  diagUpdatesLabel = new LabelControlSP(tr("Updates (GitHub)"), "",
+    tr("In restricted regions updates can be downloaded through the relay: diagctl route updates direct|bridge|auto."));
+  addItem(diagUpdatesLabel);
+
+  diagOsmLabel = new LabelControlSP(tr("OSM maps"), "",
+    tr("In restricted regions OSM maps can be downloaded through the relay: diagctl route osm direct|bridge|auto."));
+  addItem(diagOsmLabel);
+
+  diagTimer = new QTimer(this);
+  connect(diagTimer, &QTimer::timeout, this, &DeveloperPanelSP::refreshDiag);
+  diagTimer->start(2000);
+
   QObject::connect(uiState(), &UIState::offroadTransition, this, &DeveloperPanelSP::updateToggles);
+}
+
+void DeveloperPanelSP::refreshDiag() {
+  if (!isVisible()) return;
+  const diag_channel::Status s = diag_channel::read();
+  auto stateText = [&]() -> QString {
+    if (s.state == "connected") return tr("connected");
+    if (s.state == "connecting") return tr("connecting");
+    if (s.state == "waiting") return tr("retrying");
+    if (s.state == "no_device_key") return tr("no device key");
+    if (s.state == "config_error") return tr("configuration error");
+    return tr("off");
+  };
+  // Always pass a colour: setValue keeps the previous one otherwise.
+  const QString green = "#33AB4C", amber = "#DACA25", red = "#C92231", neutral = "#FFFFFF";
+  const QString color = s.state == "connected" ? green : (s.state == "connecting" || s.state == "waiting") ? amber :
+                        (s.state == "config_error" || s.state == "no_device_key") ? red : neutral;
+
+  if (!s.configured) {
+    diagAccessBtn->setText(tr("ENABLE"));
+    diagAccessBtn->setEnabled(false);
+    diagAccessBtn->setValue(tr("not set up"), neutral);
+  } else if (s.always_on) {
+    diagAccessBtn->setText(tr("ENABLE"));
+    diagAccessBtn->setEnabled(false);
+    diagAccessBtn->setValue(tr("always on") + " · " + stateText(), color);
+  } else if (s.remaining_s > 0) {
+    diagAccessBtn->setText(tr("TURN OFF"));
+    diagAccessBtn->setEnabled(true);
+    const QString left = s.remaining_s >= 3600 ? tr("%1 h %2 min left").arg(s.remaining_s / 3600).arg((s.remaining_s % 3600) / 60)
+                                               : tr("%1 min left").arg(std::max(1, s.remaining_s / 60));
+    diagAccessBtn->setValue(stateText() + " · " + left, color);
+  } else {
+    diagAccessBtn->setText(tr("ENABLE"));
+    diagAccessBtn->setEnabled(true);
+    diagAccessBtn->setValue(tr("off"), neutral);
+  }
+
+  QString server = s.configured ? tr("routes: %1").arg(s.relays) : tr("not set up");
+  if (!s.transport.isEmpty() && s.state == "connected") server += " · " + s.transport;
+  diagServerLabel->setText(server);
+
+  // Effective route per destination; colour shows whether the bridge actually works.
+  auto showRoute = [&](LabelControlSP *label, const QString &route) {
+    if (route == "bridge" && s.bridge == "up") label->setValue(tr("via bridge"), green);
+    else if (route == "bridge") label->setValue(tr("bridge down"), amber);
+    else label->setValue(tr("direct"), neutral);
+  };
+  showRoute(diagUpdatesLabel, s.route_updates);
+  showRoute(diagOsmLabel, s.route_osm);
 }
 
 void DeveloperPanelSP::updateToggles(bool offroad) {
@@ -89,4 +182,5 @@ void DeveloperPanelSP::showEvent(QShowEvent *event) {
   DeveloperPanel::showEvent(event);
   AbstractControlSP::UpdateAllAdvancedControls();
   updateToggles(!uiState()->scene.started);
+  refreshDiag();
 }

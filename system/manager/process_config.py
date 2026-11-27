@@ -10,6 +10,7 @@ from openpilot.system.hardware.hw import Paths
 
 from openpilot.sunnypilot.mapd.mapd_manager import MAPD_PATH
 from openpilot.sunnypilot.diag.session import SessionGate
+from openpilot.sunnypilot.diag.egress import osm_env_path
 
 from sunnypilot.models.helpers import get_active_model_runner
 from sunnypilot.sunnylink.utils import sunnylink_need_register, sunnylink_ready, use_sunnylink_uploader
@@ -18,6 +19,8 @@ WEBCAM = os.getenv("USE_WEBCAM") is not None
 
 # Re-reads session.json only when it changes; no file or an expired session -> diagd stopped.
 diag_session_active = SessionGate()
+_OSM_ENV = osm_env_path()
+MAPD_LAUNCH = f"set -a; [ -r '{_OSM_ENV}' ] && . '{_OSM_ENV}'; set +a; exec {MAPD_PATH} > /dev/null 2>&1"
 
 def driverview(started: bool, params: Params, CP: car.CarParams) -> bool:
   return started or params.get_bool("IsDriverViewEnabled")
@@ -192,7 +195,9 @@ procs += [
   PythonProcess("backup_manager", "sunnypilot.sunnylink.backups.manager", and_(only_offroad, sunnylink_ready_shim)),
 
   # mapd
-  NativeProcess("mapd", Paths.mapd_root(), ["bash", "-c", f"{MAPD_PATH} > /dev/null 2>&1"], mapd_ready),
+  # OSM downloads may be routed through the diag bridge (diagctl route osm ...); the
+  # environment file is empty or absent for direct downloads.
+  NativeProcess("mapd", Paths.mapd_root(), ["bash", "-c", MAPD_LAUNCH], mapd_ready),
   PythonProcess("mapd_manager", "sunnypilot.mapd.mapd_manager", always_run),
 
   # locationd

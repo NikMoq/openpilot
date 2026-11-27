@@ -65,7 +65,8 @@ void SidebarSP::updateState(const UIStateSP &s) {
   auto last_sunnylink_ping_str = params.get("LastSunnylinkPingTime");
   auto last_sunnylink_ping = std::stoull(last_sunnylink_ping_str.empty() ? "0" : last_sunnylink_ping_str);
   auto elapsed_sunnylink_ping = nanos_since_boot() - last_sunnylink_ping;
-  auto sunnylink_enabled = params.getBool("SunnylinkEnabled");
+  sunnylink_enabled = params.getBool("SunnylinkEnabled");
+  updateServerStatus(now);
 
   QString status = tr("DISABLED");
   QColor color = disabled_color;
@@ -83,11 +84,67 @@ void SidebarSP::updateState(const UIStateSP &s) {
   setProperty("sunnylinkStatus", QVariant::fromValue(sunnylinkStatus));
 }
 
+void SidebarSP::updateServerStatus(uint64_t now) {
+  // Remote diagnostics channel (sunnypilot/diag): file reads at most every 2 s.
+  if (now != 0 && diag_read_time != 0 && now - diag_read_time < 2000000000ULL) return;
+  diag_read_time = now;
+  const diag_channel::Status s = diag_channel::read();
+  diag_configured = s.configured;
+  QString value = tr("OFF");
+  QColor color = disabled_color;
+  if (s.state == "connected") {
+    value = tr("ONLINE");
+    color = good_color;
+  } else if (s.state == "connecting" || s.state == "waiting") {
+    value = tr("SEARCH");
+    color = warning_color;
+  } else if (s.state == "config_error" || s.state == "no_device_key") {
+    value = tr("ERROR");
+    color = danger_color;
+  }
+  setProperty("serverStatus", QVariant::fromValue(ItemStatus{{tr("SERVER"), value}, color}));
+}
+
+void SidebarSP::drawMetricSized(QPainter &p, const QPair<QString, QString> &label, QColor c, int y, int height, int font_size) {
+  // Same look as Sidebar::drawMetric, with a configurable height for five metrics.
+  const QRect rect = {30, y, 240, height};
+  p.setPen(Qt::NoPen);
+  p.setBrush(QBrush(c));
+  p.setClipRect(rect.x() + 4, rect.y(), 18, rect.height(), Qt::ClipOperation::ReplaceClip);
+  p.drawRoundedRect(QRect(rect.x() + 4, rect.y() + 4, 100, height - 8), 18, 18);
+  p.setClipping(false);
+  QPen pen = QPen(QColor(0xff, 0xff, 0xff, 0x55));
+  pen.setWidth(2);
+  p.setPen(pen);
+  p.setBrush(Qt::NoBrush);
+  p.drawRoundedRect(rect, 20, 20);
+  p.setPen(QColor(0xff, 0xff, 0xff));
+  p.setFont(InterFont(font_size, QFont::DemiBold));
+  p.drawText(rect.adjusted(22, 0, 0, 0), Qt::AlignCenter, label.first + "\n" + label.second);
+}
+
 void SidebarSP::drawSidebar(QPainter &p) {
   Sidebar::drawSidebar(p);
   // metrics
-  drawMetric(p, temp_status.first, temp_status.second, 310);
-  drawMetric(p, panda_status.first, panda_status.second, 440);
-  drawMetric(p, connect_status.first, connect_status.second, 570);
-  drawMetric(p, sunnylink_status.first, sunnylink_status.second, 700);
+  if (!diag_configured) {
+    // Remote channel not set up: unchanged layout.
+    drawMetric(p, temp_status.first, temp_status.second, 310);
+    drawMetric(p, panda_status.first, panda_status.second, 440);
+    drawMetric(p, connect_status.first, connect_status.second, 570);
+    drawMetric(p, sunnylink_status.first, sunnylink_status.second, 700);
+  } else if (!sunnylink_enabled) {
+    // Unofficial devices keep sunnylink off: the relay server takes its slot, right below temperature.
+    drawMetric(p, temp_status.first, temp_status.second, 310);
+    drawMetric(p, server_status.first, server_status.second, 440);
+    drawMetric(p, panda_status.first, panda_status.second, 570);
+    drawMetric(p, connect_status.first, connect_status.second, 700);
+  } else {
+    // Both shown: five compact metrics above the home button (y 860).
+    const int height = 100, step = 105, top = 300, font = 30;
+    drawMetricSized(p, temp_status.first, temp_status.second, top, height, font);
+    drawMetricSized(p, server_status.first, server_status.second, top + step, height, font);
+    drawMetricSized(p, panda_status.first, panda_status.second, top + 2 * step, height, font);
+    drawMetricSized(p, connect_status.first, connect_status.second, top + 3 * step, height, font);
+    drawMetricSized(p, sunnylink_status.first, sunnylink_status.second, top + 4 * step, height, font);
+  }
 }

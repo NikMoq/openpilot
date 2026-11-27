@@ -2145,6 +2145,9 @@ Reboot Required.</source>
         <source>SUNNYLINK</source>
         <translation>SUNNYLINK</translation>
     </message>
+    <message><source>SERVER</source><translation>СЕРВЕР</translation></message>
+    <message><source>OFF</source><translation>ВЫКЛ.</translation></message>
+    <message><source>SEARCH</source><translation>ПОИСК</translation></message>
 </context>
 <context>
     <name>SlcSettings</name>
@@ -2579,8 +2582,8 @@ Reboot Required.</source>
         <translation>Н/Д</translation>
     </message>
     <message>
-        <source>This is the master switch, it will allow you to cutoff any sunnylink requests should you want to do that.</source>
-        <translation>Главный выключатель: позволяет прекратить все запросы sunnylink.</translation>
+        <source>Master switch for all sunnylink activity. Keep it OFF on unofficial devices (comma 3 clones such as Mr.One): sunnylink cannot register there and its background service only wastes memory.</source>
+        <translation>Главный выключатель всей активности sunnylink. На неофициальных устройствах (клоны comma 3, например Mr.One) держите выключенным: sunnylink там не регистрируется, а фоновая служба только тратит память.</translation>
     </message>
     <message>
         <source>🎉Welcome back! We&apos;re excited to see you&apos;ve enabled sunnylink again! 🚀</source>
@@ -3759,6 +3762,36 @@ This only toggles the visibility of the controls; it does not toggle the actual 
     <message><source>View the error log for sunnypilot crashes.</source><translation>Просмотр журнала ошибок при сбоях sunnypilot.</translation></message>
     <message><source>When toggled on, this creates a prebuilt file to allow accelerated boot times. When toggled off, it immediately removes the prebuilt file so compilation of locally edited cpp files can be made. &lt;br&gt;&lt;br&gt;&lt;b&gt;To edit C++ files locally on device, you MUST first turn off this toggle so the changes can recompile.&lt;/b&gt;</source><translation>При включении создаётся файл prebuilt для ускорения загрузки. При выключении он сразу удаляется, чтобы можно было скомпилировать изменённые локальные файлы C++. &lt;br&gt;&lt;br&gt;&lt;b&gt;Перед редактированием файлов C++ на устройстве ОБЯЗАТЕЛЬНО отключите этот параметр, чтобы изменения могли скомпилироваться.&lt;/b&gt;</translation></message>
     <message><source>Quickboot mode requires updates to be disabled.&lt;br&gt;Enable 'Disable Updates' in the Software panel first.</source><translation>Для быстрой загрузки необходимо отключить обновления.&lt;br&gt;Сначала включите «Отключить обновления» в разделе «ПО».</translation></message>
+    <message><source>Remote access</source><translation>Удалённый доступ</translation></message>
+    <message><source>ENABLE</source><translation>ВКЛЮЧИТЬ</translation></message>
+    <message><source>TURN OFF</source><translation>ВЫКЛЮЧИТЬ</translation></message>
+    <message><source>SSH access to this device through your own relay server, resistant to DPI and blocking. Set it up once with diagctl setup (docs/REMOTE_DIAG.md). The channel turns itself off when the selected time ends.</source><translation>SSH-доступ к устройству через ваш собственный сервер-ретранслятор, устойчивый к DPI и блокировкам. Настраивается один раз командой diagctl setup (docs/REMOTE_DIAG.md). Канал выключается сам, когда выбранное время истекает.</translation></message>
+    <message><source>Turn off remote access now?</source><translation>Выключить удалённый доступ сейчас?</translation></message>
+    <message><source>Turn Off</source><translation>Выключить</translation></message>
+    <message><source>1 hour</source><translation>1 час</translation></message>
+    <message><source>4 hours</source><translation>4 часа</translation></message>
+    <message><source>24 hours</source><translation>24 часа</translation></message>
+    <message><source>Enable remote access for</source><translation>Включить удалённый доступ на</translation></message>
+    <message><source>Relay server</source><translation>Сервер</translation></message>
+    <message><source>Transports are tried in order: VLESS Reality, Hysteria2, XHTTP, gRPC, WebSocket, Shadowsocks-2022, CDN, plain SSH.</source><translation>Транспорты перебираются по порядку: VLESS Reality, Hysteria2, XHTTP, gRPC, WebSocket, Shadowsocks-2022, CDN, обычный SSH.</translation></message>
+    <message><source>Updates (GitHub)</source><translation>Обновления (GitHub)</translation></message>
+    <message><source>In restricted regions updates can be downloaded through the relay: diagctl route updates direct|bridge|auto.</source><translation>В регионах с ограничениями обновления можно загружать через сервер: diagctl route updates direct|bridge|auto.</translation></message>
+    <message><source>OSM maps</source><translation>Карты OSM</translation></message>
+    <message><source>In restricted regions OSM maps can be downloaded through the relay: diagctl route osm direct|bridge|auto.</source><translation>В регионах с ограничениями карты OSM можно загружать через сервер: diagctl route osm direct|bridge|auto.</translation></message>
+    <message><source>connected</source><translation>подключено</translation></message>
+    <message><source>connecting</source><translation>подключение</translation></message>
+    <message><source>retrying</source><translation>повтор</translation></message>
+    <message><source>no device key</source><translation>нет ключа устройства</translation></message>
+    <message><source>configuration error</source><translation>ошибка настроек</translation></message>
+    <message><source>off</source><translation>выключен</translation></message>
+    <message><source>via bridge</source><translation>через мост</translation></message>
+    <message><source>direct</source><translation>напрямую</translation></message>
+    <message><source>not set up</source><translation>не настроен</translation></message>
+    <message><source>always on</source><translation>всегда включён</translation></message>
+    <message><source>%1 h %2 min left</source><translation>осталось %1 ч %2 мин</translation></message>
+    <message><source>%1 min left</source><translation>осталось %1 мин</translation></message>
+    <message><source>routes: %1</source><translation>маршрутов: %1</translation></message>
+    <message><source>bridge down</source><translation>мост недоступен</translation></message>
 </context>
 
 <context>

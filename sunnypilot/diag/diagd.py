@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Remote diagnostics daemon: keeps the relay tunnel up while the channel is active.
+"""Remote diagnostics daemon: relay tunnel and download bridge.
 
-Active = a time-limited session (session.json) or always_on in config.json.
+Tunnel active = a time-limited session (session.json) or always_on.
+Bridge active = any download route (updates / osm) not set to direct.
 Started/stopped by the process manager through SessionGate. Runs at normal
 priority, holds no camera or control state, and writes status.json for the
 UI/CLI. Config edits are picked up without a restart; a missing device key is
@@ -14,6 +15,7 @@ import time
 from pathlib import Path
 
 from openpilot.sunnypilot.diag.config import ConfigError, atomic_write, config_stamp, diag_root, ensure_dirs, load_config
+from openpilot.sunnypilot.diag.egress import EgressManager
 from openpilot.sunnypilot.diag.session import audit, session_remaining_s
 from openpilot.sunnypilot.diag.transport import TunnelSupervisor, device_key, generate_device_key
 
@@ -25,9 +27,10 @@ def write_status(root: Path, status: dict) -> None:
 
 
 def run(root: Path | None = None, *, iterations: int | None = None, sleep=time.sleep, supervisor_factory=TunnelSupervisor,
-        wall_clock=time.time, keygen=generate_device_key) -> None:  # noqa: TID251 -- status timestamps are Unix time for the UI
+        egress_factory=EgressManager, wall_clock=time.time,  # noqa: TID251 -- status timestamps are Unix time for the UI
+        keygen=generate_device_key) -> None:
   root = ensure_dirs(root or diag_root())
-  supervisor, config, config_error, loaded_stamp, last = None, None, None, object(), None
+  supervisor, egress, config, config_error, loaded_stamp, last = None, None, None, None, object(), None
   audit("diagd_start", root=root)
   try:
     count = 0
@@ -36,14 +39,17 @@ def run(root: Path | None = None, *, iterations: int | None = None, sleep=time.s
       stamp = config_stamp(root)
       if stamp != loaded_stamp:
         loaded_stamp = stamp
-        if supervisor is not None:
-          supervisor.stop()  # Relays/keys changed: reconnect with the new config.
-        supervisor, config = None, None
+        for component in (supervisor, egress):
+          if component is not None:
+            component.stop()  # Relays/keys/routes changed: rebuild with the new config.
+        supervisor, egress, config = None, None, None
         try:
           config = load_config(root)
           supervisor = supervisor_factory(config, root)
+          egress = egress_factory(config, root)
           config_error = None
-          audit("config_loaded", root=root, relays=len(config.servers), always_on=config.always_on)
+          audit("config_loaded", root=root, relays=len(config.servers), always_on=config.always_on,
+                egress=config.egress is not None)
         except ConfigError as error:
           config_error = str(error)
       if supervisor is not None and not device_key(root).is_file():
@@ -58,6 +64,7 @@ def run(root: Path | None = None, *, iterations: int | None = None, sleep=time.s
         status = {"state": "config_error", "error": config_error}
       else:
         status = supervisor.step(always_on or remaining > 0)
+        status["egress"] = egress.step()
       status = {**status, "always_on": always_on, "remaining_s": round(remaining), "updated_at": round(wall_clock())}
       comparable = {key: value for key, value in status.items() if key != "updated_at"}
       if comparable != last:
@@ -65,8 +72,9 @@ def run(root: Path | None = None, *, iterations: int | None = None, sleep=time.s
         last = comparable
       sleep(LOOP_S)
   finally:
-    if supervisor is not None:
-      supervisor.stop()
+    for component in (supervisor, egress):
+      if component is not None:
+        component.stop()
     write_status(root, {"state": "stopped", "updated_at": round(wall_clock())})
     audit("diagd_stop", root=root)
 
@@ -75,7 +83,7 @@ def main() -> None:
   try:
     run()
   except KeyboardInterrupt:
-    pass  # Manager stop (SIGINT); the tunnel was closed in run()'s finally.
+    pass  # Manager stop (SIGINT); tunnel and bridge were closed in run()'s finally.
 
 
 if __name__ == "__main__":

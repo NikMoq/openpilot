@@ -1,0 +1,22 @@
+{
+  "purpose": "Obfuscating transport helpers for sunnypilot/diag (remote diagnostics channel and download bridge) on comma (linux aarch64).",
+  "binaries": {
+    "aarch64/xray": {
+      "project": "https://github.com/XTLS/Xray-core",
+      "version": "v26.11.9",
+      "license": "MPL-2.0 (LICENSE.xray)",
+      "release_asset": "Xray-linux-arm64-v8a.zip",
+      "release_asset_sha256": "64ed6858982a7f5eb85d88b811089063bd4f17561f4c8f44e0f1dc8e6f6430be",
+      "sha256": "c2d1e66a130556d32089adcf38202fcb6f9027e41fb456cc2cda9a5fabdc093a"
+    },
+    "aarch64/hysteria": {
+      "project": "https://github.com/apernet/hysteria",
+      "version": "app/v2.13.0",
+      "license": "MIT (LICENSE.hysteria)",
+      "release_asset": "hysteria-linux-arm64",
+      "release_asset_sha256": "a68a61a84452ca250ce0368202521965ca9cc9d801a404f1dc9008ac6cf677a7",
+      "sha256": "a68a61a84452ca250ce0368202521965ca9cc9d801a404f1dc9008ac6cf677a7"
+    }
+  },
+  "verified": "Downloaded from the official GitHub releases on 2026-11-27; release checksums (.dgst / hashes.txt) matched."
+}

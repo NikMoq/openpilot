@@ -17,7 +17,15 @@ KEYS = tuple('SpeedCamera' + provider + suffix for provider in ('Waze', 'Yandex'
 SOURCES = ('common/params_keys.h', 'common/params.cc', 'common/params_pyx.pyx', 'common/params_pyx.cpp',
            'selfdrive/ui/sunnypilot/qt/offroad/settings/longitudinal/speed_limit/speed_limit_settings.cc',
            'selfdrive/ui/sunnypilot/qt/offroad/settings/longitudinal/speed_limit/speed_limit_settings.h',
-           'selfdrive/ui/translations/main_ru.ts')
+           'selfdrive/ui/translations/main_ru.ts',
+           # Remote diagnostics UI (2026-11-27 rebuild)
+           'selfdrive/ui/sunnypilot/qt/diag_channel.h',
+           'selfdrive/ui/sunnypilot/qt/offroad/settings/developer_panel.cc',
+           'selfdrive/ui/sunnypilot/qt/offroad/settings/developer_panel.h',
+           'selfdrive/ui/sunnypilot/qt/sidebar.cc', 'selfdrive/ui/sunnypilot/qt/sidebar.h',
+           'selfdrive/ui/sunnypilot/qt/offroad/settings/sunnylink_panel.cc')
+UI_TEXTS = (b'Custom database URL', b'Yandex Navigator', b'Yandex Status', b'Yandex API key',
+            b'Speed cameras, mobile cameras, and police posts.', b'Remote access', b'SERVER', b'session.json')
 ICBM_FILES = ('selfdrive/pandad/pq_icbm_release.py', 'selfdrive/pandad/pq_icbm_release.json',
               'selfdrive/pandad/pandad', 'panda/board/obj/panda.bin.signed')
 
@@ -52,7 +60,7 @@ def validate(root=ROOT):
       raise ValueError('Packaged native artifact is not ARM64: ' + path)
     if any(key.encode() not in data for key in KEYS):
       raise ValueError('Packaged native artifact lacks the Waze parameter registry: ' + path)
-    if path == 'selfdrive/ui/ui' and any(text not in data for text in (b'Custom database URL', b'Yandex Navigator', b'Yandex Status', b'Yandex API key', b'Speed cameras, mobile cameras, and police posts.')):
+    if path == 'selfdrive/ui/ui' and any(text not in data for text in UI_TEXTS):
       raise ValueError('Packaged UI lacks the provider controls')
   # Use the real read-only preflight, not a duplicate implementation or a
   # relaxed hash check. A Params rebuild must remain a matched ICBM release.
