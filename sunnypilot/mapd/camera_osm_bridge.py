@@ -20,7 +20,9 @@ import time
 from openpilot.sunnypilot.mapd.camera_speed_source import xy, angle_difference
 
 MAX_TILE_BYTES = 16 * 1024 * 1024
-MAX_CACHED_BYTES = 32 * 1024 * 1024
+# Raw tiles are only re-decoded after ~500 m of travel; re-reading flash then is
+# cheap, while a larger cache stays resident in mapd for the whole drive.
+MAX_CACHED_BYTES = 8 * 1024 * 1024
 MAX_NEARBY_TILES = 16
 MAX_LOCAL_EDGES = 40_000
 MAX_INDEX_REFERENCES = 250_000

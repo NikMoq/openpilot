@@ -5,10 +5,75 @@ approach/pass state machine remains responsible for confirmation and passage.
 """
 import json
 import math
+from collections import OrderedDict
 
 from openpilot.sunnypilot.mapd.camera_speed_source import angle_difference, xy
 
 MAX_PROJECTIONS = 200_000
+# A new graph is built every mapd tick; parsed paths are pure functions of the
+# serialized event, so reuse them across ticks. Freshness and the per-tick
+# projection budget are still evaluated by each graph. Bounded: few entries,
+# and very long geometries are not retained.
+_PATH_CACHE_ENTRIES = 64
+_PATH_CACHE_MAX_POINTS = 2000
+_path_cache = OrderedDict()
+
+
+def _parse_path(kind, raw):
+  """Returns (count, segments) or None when the event cannot supply a path.
+
+  count is the geometry length charged to the projection budget; segments is
+  None when the geometry is malformed after that charge (original semantics).
+  """
+  if kind == 'waze':
+    event = json.loads(raw)
+    geometry = event['road_geometry']
+    maximum = 10000
+  else:
+    event = json.loads(raw)
+    if (event.get('approach_source') != 'yandex_native_route'
+        or event.get('approach_observed_at') != event['observed_at']
+        or event.get('approach_expires_at') != event['expires_at']):
+      return None
+    geometry = event['approach_geometry']
+    maximum = 512
+  if not isinstance(geometry, (tuple, list)) or not 2 <= len(geometry) <= maximum:
+    return None
+  count = len(geometry)
+  points = []
+  for point in geometry:
+    if (not isinstance(point, (tuple, list)) or len(point) != 2
+        or any(type(value) not in (int, float) or not math.isfinite(value) for value in point)
+        or abs(point[0]) > 180 or abs(point[1]) > 90):
+      return count, None
+    points.append((point[1], point[0]))
+  segments, distance = [], 0.
+  for a, b in zip(points, points[1:], strict=False):
+    if a == b:
+      continue  # Repeated route vertices do not invent a gap or an edge.
+    dx, dy = xy(b, a)
+    length = math.hypot(dx, dy)
+    if length == 0 or abs(b[1] - a[1]) > 180:
+      return count, None
+    segments.append((a, b, length, distance, math.degrees(math.atan2(dx, dy)) % 360))
+    distance += length
+  return count, (tuple(segments) or None)
+
+
+def _cached_path(kind, raw):
+  key = (kind, raw)
+  if key in _path_cache:
+    _path_cache.move_to_end(key)
+    return _path_cache[key]
+  try:
+    parsed = _parse_path(kind, raw)
+  except (KeyError, ValueError, TypeError, AttributeError):
+    parsed = None
+  if parsed is None or parsed[0] <= _PATH_CACHE_MAX_POINTS:
+    _path_cache[key] = parsed
+    while len(_path_cache) > _PATH_CACHE_ENTRIES:
+      _path_cache.popitem(last=False)
+  return parsed
 
 
 class ProviderRoadGraph:
@@ -48,45 +113,23 @@ class ProviderRoadGraph:
     path = None
     try:
       if camera.camera_type.startswith('waze:'):
-        if not self._fresh_camera(camera):
-          return None
-        event = json.loads(camera.source_params['waze_event'])
-        geometry = event['road_geometry']
-        maximum = 10000
+        kind, field = 'waze', 'waze_event'
       elif camera.camera_type.startswith('yandex:'):
-        if not self._fresh_camera(camera):
-          return None
-        event = json.loads(camera.source_params['yandex_event'])
-        if (event.get('approach_source') != 'yandex_native_route'
-            or event.get('approach_observed_at') != event['observed_at']
-            or event.get('approach_expires_at') != event['expires_at']):
-          return None
-        geometry = event['approach_geometry']
-        maximum = 512
+        kind, field = 'yandex', 'yandex_event'
       else:
         return None
-      if not isinstance(geometry, (tuple, list)) or not 2 <= len(geometry) <= maximum:
+      if not self._fresh_camera(camera):
         return None
-      if len(geometry) > self._budget:
+      raw = camera.source_params[field]
+      if not isinstance(raw, (str, bytes, bytearray)):
         return None
-      self._budget -= len(geometry)
-      points = []
-      for point in geometry:
-        if (not isinstance(point, (tuple, list)) or len(point) != 2
-            or any(type(value) not in (int, float) or not math.isfinite(value) for value in point)
-            or abs(point[0]) > 180 or abs(point[1]) > 90):
-          return None
-        points.append((point[1], point[0]))
-      segments, distance = [], 0.
-      for a, b in zip(points, points[1:], strict=False):
-        if a == b:
-          continue  # Repeated route vertices do not invent a gap or an edge.
-        dx, dy = xy(b, a)
-        length = math.hypot(dx, dy)
-        if length == 0 or abs(b[1] - a[1]) > 180:
-          return None
-        segments.append((a, b, length, distance, math.degrees(math.atan2(dx, dy)) % 360))
-        distance += length
+      parsed = _cached_path(kind, raw if isinstance(raw, str) else bytes(raw))
+      if parsed is None:
+        return None
+      count, segments = parsed
+      if count > self._budget:
+        return None
+      self._budget -= count
       path = segments or None
     except (KeyError, ValueError, TypeError, AttributeError):
       pass

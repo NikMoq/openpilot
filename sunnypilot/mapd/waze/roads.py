@@ -16,7 +16,7 @@ import hashlib
 import json
 import math
 import time
-from dataclasses import asdict, dataclass, replace
+from dataclasses import dataclass, fields, replace
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -57,7 +57,9 @@ class WazeRoadSegment:
   primary_street_id: int | None = None
 
   def to_dict(self) -> dict:
-    return asdict(self)
+    # Shallow: fields are immutable (tuples/scalars). asdict() deep-copied every
+    # geometry tuple for every segment of every matched event on each refresh.
+    return {item.name: getattr(self, item.name) for item in fields(self)}
 
 
 @dataclass(frozen=True)
@@ -76,7 +78,8 @@ class WazeCameraLink:
   source: str = SOURCE
 
   def to_dict(self) -> dict:
-    return {**asdict(self), "longitude": self.coordinates[0], "latitude": self.coordinates[1]}
+    return {**{item.name: getattr(self, item.name) for item in fields(self)},
+            "longitude": self.coordinates[0], "latitude": self.coordinates[1]}
 
 
 @dataclass(frozen=True)
@@ -134,12 +137,18 @@ def _unique_object(pairs):
   return result
 
 
-def parse_features(body: bytes, *, bbox, observed_at_ms: int, source_url: str = "") -> tuple[WazeRoadSegment, ...]:
+def _decode(body: bytes):
+  return json.loads(body, object_pairs_hook=_unique_object,
+                    parse_constant=lambda _value: (_ for _ in ()).throw(ValueError("Nonfinite Waze JSON")))
+
+
+def parse_features(body: bytes, *, bbox, observed_at_ms: int, source_url: str = "", payload=None) -> tuple[WazeRoadSegment, ...]:
+  """payload: optional result of decoding this same body (avoids a second parse)."""
   bbox = _bounds(bbox)
   if type(observed_at_ms) is not int or observed_at_ms <= 0 or not isinstance(body, bytes) or len(body) > MAX_BYTES:
     raise ValueError("Invalid Waze road response bounds")
-  payload = json.loads(body, object_pairs_hook=_unique_object,
-                       parse_constant=lambda _value: (_ for _ in ()).throw(ValueError("Nonfinite Waze JSON")))
+  if payload is None:
+    payload = _decode(body)
   if not isinstance(payload, dict) or "errorList" in payload or "error" in payload:
     raise ValueError("Waze road endpoint returned an error")
   segment_data = payload.get("segments")
@@ -197,7 +206,7 @@ def parse_features(body: bytes, *, bbox, observed_at_ms: int, source_url: str = 
   return tuple(result.values())
 
 
-def parse_camera_links(body: bytes, *, bbox, observed_at_ms: int, source_url: str = "") -> tuple[WazeCameraLink, ...]:
+def parse_camera_links(body: bytes, *, bbox, observed_at_ms: int, source_url: str = "", payload=None) -> tuple[WazeCameraLink, ...]:
   """Read explicit server associations; camera speedLimit is deliberately unused.
 
   Current public WME returns raw type 10, subTypes SPEED/RED_LIGHT and an actual
@@ -207,8 +216,8 @@ def parse_camera_links(body: bytes, *, bbox, observed_at_ms: int, source_url: st
   bbox = _bounds(bbox)
   if type(observed_at_ms) is not int or observed_at_ms <= 0 or not isinstance(body, bytes) or len(body) > MAX_BYTES:
     raise ValueError("Invalid Waze camera-link response bounds")
-  payload = json.loads(body, object_pairs_hook=_unique_object,
-                       parse_constant=lambda _value: (_ for _ in ()).throw(ValueError("Nonfinite Waze JSON")))
+  if payload is None:
+    payload = _decode(body)
   if not isinstance(payload, dict) or "errorList" in payload or "error" in payload:
     raise ValueError("Waze camera-link endpoint returned an error")
   if "permanentHazards" not in payload:
@@ -247,6 +256,14 @@ def parse_camera_links(body: bytes, *, bbox, observed_at_ms: int, source_url: st
   return tuple(links.values())
 
 
+def _parse_window(body: bytes, bbox, observed_at_ms: int, url: str):
+  if not isinstance(body, bytes) or len(body) > MAX_BYTES:
+    raise ValueError("Invalid Waze road response bounds")
+  payload = _decode(body)
+  return (parse_features(body, bbox=bbox, observed_at_ms=observed_at_ms, source_url=url, payload=payload),
+          parse_camera_links(body, bbox=bbox, observed_at_ms=observed_at_ms, source_url=url, payload=payload))
+
+
 class WazeRoadClient:
   def __init__(self, cache_dir, transport=request, clock=utc_now_s, monotonic=time.monotonic):
     self.cache_dir, self.transport = Path(cache_dir), transport
@@ -273,24 +290,36 @@ class WazeRoadClient:
         url = features_url(bbox, region_for(lat, lon))
         path = self.cache_dir / (hashlib.sha256(url.encode()).hexdigest()+".roads")
         body, observed = None, now_ms
+        cached, stamp = None, None
         try:
           stat = path.stat()
           stamp = round(stat.st_mtime*1000)
-          if not path.is_symlink() and stat.st_size <= MAX_BYTES and 0 <= now_ms-stamp < CACHE_TTL_MS-CACHE_REFRESH_MARGIN_MS:
-            body, observed = path.read_bytes(), stamp
-            records = parse_features(body, bbox=bbox, observed_at_ms=observed, source_url=url)
-            links = parse_camera_links(body, bbox=bbox, observed_at_ms=observed, source_url=url)
+          if not path.is_symlink() and stat.st_size <= MAX_BYTES and 0 <= now_ms-stamp < CACHE_TTL_MS:
+            cached = path.read_bytes()
+            if now_ms-stamp < CACHE_TTL_MS-CACHE_REFRESH_MARGIN_MS:
+              records, links = _parse_window(cached, bbox, stamp, url)
+              body, observed = cached, stamp
         except (OSError, ValueError, TypeError):
           body = None
         if body is None:
-          remaining = deadline-self.monotonic()
-          if remaining <= 0:
-            raise TimeoutError("Waze road acquisition deadline exceeded")
-          body = self.transport(url, headers={"Accept": "application/json"}, timeout_s=remaining, max_bytes=MAX_BYTES)
-          observed = round(self.clock()*1000)
-          records = parse_features(body, bbox=bbox, observed_at_ms=observed, source_url=url)
-          links = parse_camera_links(body, bbox=bbox, observed_at_ms=observed, source_url=url)
-          _atomic_write(path, body, observed)
+          try:
+            remaining = deadline-self.monotonic()
+            if remaining <= 0:
+              raise TimeoutError("Waze road acquisition deadline exceeded")
+            fresh = self.transport(url, headers={"Accept": "application/json"}, timeout_s=remaining, max_bytes=MAX_BYTES)
+          except OSError:
+            # Network drop: a cached window that is still within its 5-minute
+            # evidence lifetime keeps the posted limit with its original
+            # observation time (expiry is unchanged, nothing is rejuvenated).
+            if cached is None:
+              raise
+            records, links = _parse_window(cached, bbox, stamp, url)
+            body, observed = cached, stamp
+          else:
+            observed = round(self.clock()*1000)
+            records, links = _parse_window(fresh, bbox, observed, url)
+            body = fresh
+            _atomic_write(path, body, observed)
         observations.append(observed)
         loaded += 1
         for segment in records:
