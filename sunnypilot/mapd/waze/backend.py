@@ -38,6 +38,9 @@ class WazeBackend:
     self._tiles = FixedTileClient(self._store.directory / "tiles", transport, clock, monotonic)
     self._roads = WazeRoadClient(self._store.directory / "roads", transport=transport, clock=clock, monotonic=monotonic)
     self.road_error_count = 0
+    # Relevant reports beyond the per-refresh lookup cap (farthest first). This
+    # is a deliberate budget, not a failure: dense cities always exceed it.
+    self.road_skipped_count = 0
     self._sessions: dict[str, RTClient] = {}
     self._lock = threading.Lock()
 
@@ -63,6 +66,7 @@ class WazeBackend:
       deadline = self._monotonic() + timeout_s
       output, attempted = [], 0
       self.road_error_count = 0
+      self.road_skipped_count = 0
       ordered = events
       if center is not None:
         latitude, longitude = center
@@ -84,7 +88,12 @@ class WazeBackend:
           output.append(dict(event))
           continue
         if attempted >= 32 or remaining <= 0:
-          self.road_error_count += 1
+          # Running out of time is a real problem (slow/lost network); the
+          # 32-lookup cap is not. Both keep previously verified evidence.
+          if remaining <= 0:
+            self.road_error_count += 1
+          else:
+            self.road_skipped_count += 1
           output.append(_lookup_unavailable(event, int(self._clock() * 1000)))
           continue
         attempted += 1
