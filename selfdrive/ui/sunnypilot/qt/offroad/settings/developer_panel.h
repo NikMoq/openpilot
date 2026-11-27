@@ -29,6 +29,8 @@ private:
   LabelControlSP *diagServerLabel;
   LabelControlSP *diagUpdatesLabel;
   LabelControlSP *diagOsmLabel;
+  ButtonControlSP *diagQrBtn;
+  ButtonControlSP *diagKeyBtn;
   QTimer *diagTimer;
 
 private slots:

@@ -9,6 +9,7 @@
 #include <algorithm>
 
 #include "selfdrive/ui/sunnypilot/qt/diag_channel.h"
+#include "selfdrive/ui/sunnypilot/qt/diag_qr.h"
 #include "selfdrive/ui/sunnypilot/qt/widgets/external_storage.h"
 
 DeveloperPanelSP::DeveloperPanelSP(SettingsWindow *parent) : DeveloperPanel(parent) {
@@ -95,6 +96,21 @@ DeveloperPanelSP::DeveloperPanelSP(SettingsWindow *parent) : DeveloperPanel(pare
     tr("In restricted regions OSM maps can be downloaded through the relay: diagctl route osm direct|bridge|auto."));
   addItem(diagOsmLabel);
 
+  // Relay settings from a QR code shown to the driver camera; applied only after confirmation.
+  diagQrBtn = new ButtonControlSP(tr("Set up by QR"), tr("SCAN"),
+    tr("Show the QR code printed by setup_relay.sh export --qr to the driver camera. The settings are applied only after you confirm them. "
+       "Available while the car is off."));
+  connect(diagQrBtn, &ButtonControlSP::clicked, [=]() {
+    diag_qr::ScanDialog::run(this);
+    refreshDiag();
+  });
+  addItem(diagQrBtn);
+
+  diagKeyBtn = new ButtonControlSP(tr("Device key"), tr("SHOW"),
+    tr("Shows the setup_relay.sh add-device command with this device's key as a QR code for your phone."));
+  connect(diagKeyBtn, &ButtonControlSP::clicked, [=]() { diag_qr::KeyDialog::run(this); });
+  addItem(diagKeyBtn);
+
   diagTimer = new QTimer(this);
   connect(diagTimer, &QTimer::timeout, this, &DeveloperPanelSP::refreshDiag);
   diagTimer->start(2000);
@@ -150,6 +166,11 @@ void DeveloperPanelSP::refreshDiag() {
   };
   showRoute(diagUpdatesLabel, s.route_updates);
   showRoute(diagOsmLabel, s.route_osm);
+
+  diagQrBtn->setEnabled(!uiState()->scene.started);
+  const bool has_key = !diag_qr::addDeviceLine().isEmpty();
+  diagKeyBtn->setEnabled(has_key);
+  diagKeyBtn->setValue(has_key ? "" : tr("no device key"), neutral);
 }
 
 void DeveloperPanelSP::updateToggles(bool offroad) {

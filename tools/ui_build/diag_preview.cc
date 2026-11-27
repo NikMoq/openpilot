@@ -26,6 +26,7 @@
 #include <vector>
 
 #include "common/params.h"
+#include "selfdrive/ui/sunnypilot/qt/diag_qr.h"
 #include "selfdrive/ui/sunnypilot/qt/offroad/settings/developer_panel.h"
 #include "selfdrive/ui/sunnypilot/qt/offroad/settings/settings.h"
 #include "selfdrive/ui/sunnypilot/qt/sidebar.h"
@@ -54,6 +55,7 @@ static void seedParams() {
 }
 
 static void writeJson(const QString &root, const QString &name, const QJsonObject &object) {
+  QDir().mkpath(QFileInfo(root + "/" + name).path());
   QFile file(root + "/" + name);
   file.open(QIODevice::WriteOnly | QIODevice::Truncate);
   file.write(QJsonDocument(object).toJson());
@@ -105,6 +107,39 @@ static bool captureSettings(SettingsWindowSP &window, const QString &root, const
   }
   settle();
   return window.grab().save(path);
+}
+
+static const char *PREVIEW_KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPreviewDeviceKeyOnlyForScreenshots000000 comma-diag-mrone";
+
+// QR setup screen with a fixture qr/state.json (the scanner process is not running here).
+static bool captureQr(QWidget &parent, const QString &root, const QJsonObject &state, const QString &path) {
+  scenario(root, "none");
+  diag_qr::ScanDialog dialog(&parent);  // the constructor clears any previous state.json
+  dialog.resize(2160, 1080);
+  dialog.show();
+  if (!state.isEmpty()) {
+    QJsonObject st = state;
+    st.insert("updated_at", QDateTime::currentMSecsSinceEpoch() / 1000.0);
+    writeJson(root, "qr/state.json", st);
+  }
+  settle(900);
+  const bool ok = dialog.grab().save(path);
+  dialog.reject();
+  return ok;
+}
+
+static bool captureKey(QWidget &parent, const QString &root, const QString &path) {
+  scenario(root, "always");
+  QDir().mkpath(root + "/private");
+  QFile key(root + "/private/id_ed25519.pub");
+  key.open(QIODevice::WriteOnly | QIODevice::Truncate);
+  key.write(QByteArray(PREVIEW_KEY) + "\n");
+  key.close();
+  diag_qr::KeyDialog dialog(diag_qr::addDeviceLine(), &parent);
+  dialog.resize(2160, 1080);
+  dialog.show();
+  settle(300);
+  return dialog.grab().save(path);
 }
 
 static QPixmap captureSidebar(const QString &root, const QString &kind, bool sunnylink, const QString &caption) {
@@ -173,6 +208,15 @@ int main(int argc, char **argv) {
   painter.drawPixmap(a.width() * 2, 0, c);
   painter.end();
   ok &= sidebars.save(output + "/04-sidebar-layouts.png");
+
+  ok &= captureQr(window, diag_root, QJsonObject{{"state", "scanning"}, {"frames", 12}}, output + "/05-qr-scanning.png");
+  ok &= captureQr(window, diag_root, QJsonObject{{"state", "found"}, {"token", "0011223344556677"},
+    {"summary", QJsonObject{{"name", "vps1"}, {"address", "203.0.113.7"}, {"routes", 10},
+      {"transports", QJsonArray{"vless-reality", "hysteria2", "vless-xhttp", "vless-grpc", "vless-ws", "shadowsocks",
+                                "vless-xhttp-cdn", "vless-grpc-cdn", "vless-ws-cdn", "ssh"}}}}}, output + "/06-qr-found.png");
+  ok &= captureQr(window, diag_root, QJsonObject{{"state", "applied"}, {"routes", 10}, {"device_key", PREVIEW_KEY},
+    {"add_device", QString("sudo bash setup_relay.sh add-device \"%1\" 22001").arg(PREVIEW_KEY)}}, output + "/07-qr-applied.png");
+  ok &= captureKey(window, diag_root, output + "/08-device-key.png");
   std::fprintf(stderr, ok ? "diag preview: OK\n" : "diag preview: FAILED\n");
   return ok ? 0 : 1;
 }

@@ -23,9 +23,12 @@ SOURCES = ('common/params_keys.h', 'common/params.cc', 'common/params_pyx.pyx', 
            'selfdrive/ui/sunnypilot/qt/offroad/settings/developer_panel.cc',
            'selfdrive/ui/sunnypilot/qt/offroad/settings/developer_panel.h',
            'selfdrive/ui/sunnypilot/qt/sidebar.cc', 'selfdrive/ui/sunnypilot/qt/sidebar.h',
-           'selfdrive/ui/sunnypilot/qt/offroad/settings/sunnylink_panel.cc')
+           'selfdrive/ui/sunnypilot/qt/offroad/settings/sunnylink_panel.cc',
+           # Relay setup by QR code (2026-11-27 rebuild)
+           'selfdrive/ui/sunnypilot/qt/diag_qr.h')
 UI_TEXTS = (b'Custom database URL', b'Yandex Navigator', b'Yandex Status', b'Yandex API key',
-            b'Speed cameras, mobile cameras, and police posts.', b'Remote access', b'SERVER', b'session.json')
+            b'Speed cameras, mobile cameras, and police posts.', b'Remote access', b'SERVER', b'session.json',
+            b'Set up by QR', b'qr/request.json')
 ICBM_FILES = ('selfdrive/pandad/pq_icbm_release.py', 'selfdrive/pandad/pq_icbm_release.json',
               'selfdrive/pandad/pandad', 'panda/board/obj/panda.bin.signed')
 
