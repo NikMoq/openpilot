@@ -232,17 +232,35 @@ class PythonProcess(ManagerProcess):
 
 class DaemonProcess(ManagerProcess):
   """Python process that has to stay running across manager restart.
-  This is used for athena so you don't lose SSH access when restarting manager."""
-  def __init__(self, name, module, param_name, enabled=True):
+  This is used for athena so you don't lose SSH access when restarting manager.
+
+  Optional ``should_run``: a predicate (started, params, CP) -> bool. When it
+  is given and returns False, the daemon is not started and a running one is
+  terminated (whole process group, including its worker child). Daemons
+  without a predicate keep the original always-on, never-stopped behavior.
+  """
+  def __init__(self, name, module, param_name, enabled=True, should_run=None):
     self.name = name
     self.module = module
     self.param_name = param_name
     self.enabled = enabled
     self.params = None
+    self._should_run = should_run
 
-  @staticmethod
-  def should_run(started, params, CP):
-    return True
+  def should_run(self, started, params, CP):
+    return True if self._should_run is None else bool(self._should_run(started, params, CP))
+
+  def _running_pid(self):
+    pid = self.params.get(self.param_name)
+    if pid is None:
+      return None
+    try:
+      pid = int(pid)
+      os.kill(pid, 0)
+      with open(f'/proc/{pid}/cmdline') as f:
+        return pid if self.module in f.read() else None
+    except (OSError, ValueError):
+      return None
 
   def prepare(self) -> None:
     pass
@@ -251,17 +269,8 @@ class DaemonProcess(ManagerProcess):
     if self.params is None:
       self.params = Params()
 
-    pid = self.params.get(self.param_name)
-    if pid is not None:
-      try:
-        os.kill(int(pid), 0)
-        with open(f'/proc/{pid}/cmdline') as f:
-          if self.module in f.read():
-            # daemon is running
-            return
-      except (OSError, FileNotFoundError):
-        # process is dead
-        pass
+    if self._running_pid() is not None:
+      return  # daemon is running
 
     cloudlog.info(f"starting daemon {self.name}")
     proc = subprocess.Popen(['python', '-m', self.module],
@@ -273,7 +282,24 @@ class DaemonProcess(ManagerProcess):
     self.params.put(self.param_name, proc.pid)
 
   def stop(self, retry=True, block=True, sig=None) -> None:
-    pass
+    # Survive manager restarts (athena SSH). Only a gated daemon whose
+    # predicate is currently False is torn down, e.g. sunnylink switched off.
+    if self._should_run is None:
+      return
+    if self.params is None:
+      self.params = Params()
+    if self.should_run(False, self.params, None):
+      return
+    pid = self._running_pid()
+    if pid is None:
+      return
+    cloudlog.info(f"stopping disabled daemon {self.name}")
+    try:
+      # Started with setpgrp: the group holds the manager and its worker child.
+      os.killpg(pid, sig or signal.SIGTERM)
+    except OSError:
+      pass
+    self.params.remove(self.param_name)
 
 
 def ensure_running(procs: ValuesView[ManagerProcess], started: bool, params=None, CP: car.CarParams=None,

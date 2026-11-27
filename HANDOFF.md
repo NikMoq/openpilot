@@ -51,6 +51,24 @@
    теперь не потеря камер.
 3. Обрыв связи (тоннель/без сети): стационарные камеры Waze остаются; ограничение скорости держится до 5 мин.
 
+## Sunnylink: главный выключатель (27.11.2026)
+Устройство владельца — клон comma 3 от Mr.One; sunnylink на нём не регистрируется.
+- Сделано (Python, работает без пересборки UI): `SunnylinkEnabled` выключает **все** процессы sunnylink.
+  Раньше `manage_sunnylinkd` (DaemonProcess) работал всегда и раз в ~65 с перезапускал Python-воркер
+  `sunnylinkd`. Теперь `DaemonProcess(..., should_run=sunnylink_enabled_shim)`: при выключении не стартует,
+  запущенная группа процессов получает SIGTERM. athenad (без предиката) ведёт себя как раньше.
+  Остальные процессы sunnylink уже требовали `SunnylinkEnabled`. Код sunnylink не удалён — совместимость
+  с официальными устройствами сохранена. Тест: `tools/tests/test_sunnylink_master_switch.py`.
+- Ждёт пересборки UI (нужны vendor-библиотеки Adreno с устройства, `tools/ui_build/build.py --vendor-libs`;
+  после — обновить хэши в `tools/ui_build/waze_package.json`). Делать вместе с пунктом меню диагностического канала.
+  `selfdrive/ui/sunnypilot/qt/offroad/settings/sunnylink_panel.cc`, описание переключателя `SunnylinkEnabled`:
+  - EN: "Master switch for all sunnylink activity. Keep it OFF on unofficial devices (comma 3 clones such as
+    Mr.One): sunnylink cannot register there and its background service only wastes memory."
+  - RU (`main_ru.ts`): «Главный выключатель всей активности sunnylink. На неофициальных устройствах (клоны comma 3,
+    например Mr.One) держите выключенным: sunnylink там не регистрируется, а фоновая служба только тратит память.»
+  - Значение по умолчанию `SunnylinkEnabled` = "1" живёт в `params_keys.h` → `params_pyx.so` (тоже артефакт);
+    менять только с пересборкой.
+
 ## Решения владельца, которые ещё нужны
 - Срок действия ограничения скорости Waze без сети — 5 минут (политика `ROAD_LIMIT_TTL_MS`). Если нужно,
   чтобы управление по камерам Waze работало дольше без интернета, это изменение политики безопасности —

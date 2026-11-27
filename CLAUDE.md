@@ -26,9 +26,13 @@ Docker Desktop нужен запущенным (`"/c/Program Files/Docker/Docker
 Прогон (Git Bash; не использовать `-w /cam` — Git Bash портит путь, поэтому `cd /cam` внутри):
 
 ```
-docker run --rm --mount "type=bind,source=C:\Users\МИХАИЛ\Documents\Codex\2026-05-21\nikmoq-openpilot-https-github-com-nikmoq,target=/cam,readonly" --mount "type=bind,source=C:\Users\МИХАИЛ\Documents\Codex\2026-05-21\nikmoq-openpilot-https-github-com-nikmoq\opendbc_repo\opendbc\car\car.capnp,target=/cam/cereal/car.capnp,readonly" pq35-cam-python-checks:local sh -c "cd /cam && PYTHONPATH=/cam/opendbc_repo python -m pytest -c tools/tests/camera_replay_pytest.ini -p no:cacheprovider tools/tests/test_mapd_memory_stability.py tools/tests/test_camera*.py tools/tests/test_cityguide*.py tools/tests/test_waze*.py tools/tests/test_yandex*.py tools/tests/test_pq_icbm_release.py tools/tests/test_pq_icbm_wrapper_preflight.py -q --tb=short"
+docker run --rm --mount "type=bind,source=C:\Users\МИХАИЛ\Documents\Codex\2026-05-21\nikmoq-openpilot-https-github-com-nikmoq,target=/cam,readonly" --mount "type=bind,source=C:\Users\МИХАИЛ\Documents\Codex\2026-05-21\nikmoq-openpilot-https-github-com-nikmoq\opendbc_repo\opendbc\car\car.capnp,target=/cam/cereal/car.capnp,readonly" pq35-cam-python-checks:local sh -c "cd /cam && PYTHONPATH=/cam/opendbc_repo python -m pytest -c tools/tests/camera_replay_pytest.ini -p no:cacheprovider tools/tests/test_sunnylink_master_switch.py tools/tests/test_mapd_memory_stability.py tools/tests/test_camera*.py tools/tests/test_cityguide*.py tools/tests/test_waze*.py tools/tests/test_yandex*.py tools/tests/test_pq_icbm_release.py tools/tests/test_pq_icbm_wrapper_preflight.py -q --tb=short"
 ```
-Эталон на 27.11.2026: 1575 passed, 9 skipped (~2.5 мин). Линт: `ruff check <файлы>`.
+Эталон на 27.11.2026: 1590 passed, 9 skipped (~2.5 мин).
+Живая проверка Waze: `tools/waze_virtual_drive.py` (см. HANDOFF.md).
+Интерфейс (`selfdrive/ui/ui`, `main_ru.qm`) — готовые ARM64-артефакты; правка `.cc`/`.ts` без пересборки
+(`tools/ui_build`, нужны vendor-библиотеки с устройства) ничего не меняет на устройстве и ломает проверку пакета.
+Устройство владельца — клон comma 3 (Mr.One), интернет через раздачу с телефона, SIM в comma нет. Линт: `ruff check <файлы>`.
 В этой среде прямой запуск `python`/`pytest` на хосте блокируется политикой разрешений — тесты гонять через Docker.
 
 ## Правила изменений
