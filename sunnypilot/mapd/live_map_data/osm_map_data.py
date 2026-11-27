@@ -39,6 +39,16 @@ def _llk_now_s():
   return time.monotonic()
 
 
+class _ChainedIndex:
+  """query() over disjoint indices; callers here only test membership/any()."""
+  def __init__(self, indices):
+    self._indices = tuple(indices)
+
+  def query(self, latitude, longitude, radius_m):
+    for index in self._indices:
+      yield from index.query(latitude, longitude, radius_m)
+
+
 class OsmMapData(BaseMapData):
   def __init__(self):
     super().__init__()
@@ -126,12 +136,30 @@ class OsmMapData(BaseMapData):
                  tuple((c.source_id, c.source_params.get('yandex_event')) for c in yandex))
     if signature != getattr(self, '_camera_sources_key', None):
       russian = self.camera_database.cameras if self.camera_database is not None else ()
-      combined = merge_yandex_sources(merge_camera_sources(russian, waze, now), yandex, now)
+      # Only provider merges consult a suppression index; without provider
+      # cameras keep the single final index build.
+      russian_index = self._russian_camera_index(russian) if waze or yandex else None
+      with_waze = merge_camera_sources(russian, waze, now, russian_index=russian_index)
+      # merge_camera_sources returns list(russian) followed by admitted Waze cameras.
+      waze_added = with_waze[len(russian):]
+      base_index = _ChainedIndex((russian_index, CameraSpatialIndex(waze_added))) if waze_added else russian_index
+      combined = merge_yandex_sources(with_waze, yandex, now, base_index=base_index)
       self.camera_index = CameraSpatialIndex(combined) if self.camera_database is not None or combined else None
       self._camera_sources_key = signature
       self._camera_sources_database_reference = self.camera_database
     else:
       self.camera_index = previous_index
+
+  def _russian_camera_index(self, russian):
+    # The national database can hold tens of thousands of cameras. Provider
+    # refreshes change the merge signature every minute; rebuilding this index
+    # each time only churned the heap. Reuse it while the database object lives.
+    cached = getattr(self, '_russian_index_cache', None)
+    if cached is not None and cached[0] is self.camera_database and cached[1] is russian:
+      return cached[2]
+    index = CameraSpatialIndex(russian)
+    self._russian_index_cache = (self.camera_database, russian, index)
+    return index
 
   def get_speed_camera(self):
     self._load_camera_database()

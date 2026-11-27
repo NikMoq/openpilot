@@ -1,4 +1,5 @@
 """Yandex native evidence admission and freshness; no network or control effects."""
+import functools
 import hashlib
 import json
 import math
@@ -160,26 +161,61 @@ def events_to_cameras(events, now):
   return list(cameras.values())
 
 
+@functools.lru_cache(maxsize=1024)
+def _admission(raw):
+  """Time-independent admission of one serialized event.
+
+  events_to_cameras only consults `now` through _fresh(); every valid event is
+  fresh at its own observed_at, so reconstructing there yields exactly the
+  cameras any fresh `now` would. Callers still apply _fresh() per call.
+  """
+  if len(raw.encode('utf-8')) > MAX_EVENT_BYTES:
+    return None
+  try:
+    event = json.loads(raw)
+  except (TypeError, ValueError):
+    return None
+  if not _valid(event):
+    return None
+  return event['observed_at'], event['expires_at'], tuple(events_to_cameras((event,), event['observed_at']))
+
+
 def filter_fresh_yandex(cameras, now):
   result = []
+  if not _number(now):
+    return result
   for camera in cameras:
-    event = _event(camera)
-    if event is None or not _fresh(event, now):
+    try:
+      raw = camera.source_params['yandex_event']
+    except (KeyError, TypeError, AttributeError):
       continue
-    # Reconstruct admission so tampered cached warning/control fields cannot survive.
-    if camera in events_to_cameras((event,), now):
+    if not isinstance(raw, str):
+      continue
+    admission = _admission(raw)
+    if admission is None:
+      continue
+    observed, expires, admitted = admission
+    if not (observed <= now + 1 and now < expires):
+      continue
+    # Reconstructed admission: tampered cached warning/control fields cannot survive.
+    if camera in admitted:
       result.append(camera)
   return result
 
 
-def merge_yandex_sources(base, yandex, now):
-  """Preserve all existing authority and separate directed provider identities."""
+def merge_yandex_sources(base, yandex, now, *, base_index=None):
+  """Preserve all existing authority and separate directed provider identities.
+
+  base_index, when supplied, must answer query() with exactly the cameras of
+  base (in any order); it lets callers reuse an index instead of rebuilding one
+  over the whole national database on every provider refresh.
+  """
   result = list(base)
   additions = filter_fresh_yandex(yandex, now)
   if not additions:
     return result
   identities = {c.source_id for c in result}
-  index = CameraSpatialIndex(result)
+  index = base_index if base_index is not None else CameraSpatialIndex(result)
   for camera in additions:
     if camera.source_id in identities:
       continue
