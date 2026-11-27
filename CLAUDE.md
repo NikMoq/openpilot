@@ -20,13 +20,18 @@
 - `sunnypilot/mapd/memory_guard.py` — периодический `gc.collect()` + `malloc_trim`, лимит арен malloc, лог `mapd_memory`.
 - Предупреждение «Мало оперативной памяти»: `selfdrive/selfdrived/selfdrived.py` (`memoryUsagePercent > 90`), процент из `psutil.virtual_memory().percent` в `system/hardware/hardwared.py`.
 
+## Удалённая диагностика
+`sunnypilot/diag/*` (diagd, diagctl, обратный SSH-туннель, пакет диагностики) — см. `docs/REMOTE_DIAG.md`.
+Только stdlib + OpenSSH, состояние в `/data/diag`, запуск `diagd` только при активном сеансе (`SessionGate`).
+Сквозная проверка с настоящим OpenSSH: `tools/remote_diag/e2e.sh` (одноразовый контейнер).
+
 ## Тесты (Windows-машина пользователя)
 Docker Desktop нужен запущенным (`"/c/Program Files/Docker/Docker/Docker Desktop.exe" &`).
 Образ: `docker build -t pq35-cam-python-checks:local -f tools/tests/Dockerfile.camera-deps tools/tests`.
 Прогон (Git Bash; не использовать `-w /cam` — Git Bash портит путь, поэтому `cd /cam` внутри):
 
 ```
-docker run --rm --mount "type=bind,source=C:\Users\МИХАИЛ\Documents\Codex\2026-05-21\nikmoq-openpilot-https-github-com-nikmoq,target=/cam,readonly" --mount "type=bind,source=C:\Users\МИХАИЛ\Documents\Codex\2026-05-21\nikmoq-openpilot-https-github-com-nikmoq\opendbc_repo\opendbc\car\car.capnp,target=/cam/cereal/car.capnp,readonly" pq35-cam-python-checks:local sh -c "cd /cam && PYTHONPATH=/cam/opendbc_repo python -m pytest -c tools/tests/camera_replay_pytest.ini -p no:cacheprovider tools/tests/test_sunnylink_master_switch.py tools/tests/test_mapd_memory_stability.py tools/tests/test_camera*.py tools/tests/test_cityguide*.py tools/tests/test_waze*.py tools/tests/test_yandex*.py tools/tests/test_pq_icbm_release.py tools/tests/test_pq_icbm_wrapper_preflight.py -q --tb=short"
+docker run --rm --mount "type=bind,source=C:\Users\МИХАИЛ\Documents\Codex\2026-05-21\nikmoq-openpilot-https-github-com-nikmoq,target=/cam,readonly" --mount "type=bind,source=C:\Users\МИХАИЛ\Documents\Codex\2026-05-21\nikmoq-openpilot-https-github-com-nikmoq\opendbc_repo\opendbc\car\car.capnp,target=/cam/cereal/car.capnp,readonly" pq35-cam-python-checks:local sh -c "cd /cam && PYTHONPATH=/cam/opendbc_repo python -m pytest -c tools/tests/camera_replay_pytest.ini -p no:cacheprovider tools/tests/test_remote_diag.py tools/tests/test_sunnylink_master_switch.py tools/tests/test_mapd_memory_stability.py tools/tests/test_camera*.py tools/tests/test_cityguide*.py tools/tests/test_waze*.py tools/tests/test_yandex*.py tools/tests/test_pq_icbm_release.py tools/tests/test_pq_icbm_wrapper_preflight.py -q --tb=short"
 ```
 Эталон на 27.11.2026: 1590 passed, 9 skipped (~2.5 мин).
 Живая проверка Waze: `tools/waze_virtual_drive.py` (см. HANDOFF.md).
