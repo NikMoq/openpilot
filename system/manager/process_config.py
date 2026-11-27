@@ -9,11 +9,15 @@ from openpilot.system.manager.process import PythonProcess, NativeProcess, Daemo
 from openpilot.system.hardware.hw import Paths
 
 from openpilot.sunnypilot.mapd.mapd_manager import MAPD_PATH
+from openpilot.sunnypilot.diag.session import SessionGate
 
 from sunnypilot.models.helpers import get_active_model_runner
 from sunnypilot.sunnylink.utils import sunnylink_need_register, sunnylink_ready, use_sunnylink_uploader
 
 WEBCAM = os.getenv("USE_WEBCAM") is not None
+
+# Re-reads session.json only when it changes; no file or an expired session -> diagd stopped.
+diag_session_active = SessionGate()
 
 def driverview(started: bool, params: Params, CP: car.CarParams) -> bool:
   return started or params.get_bool("IsDriverViewEnabled")
@@ -193,6 +197,9 @@ procs += [
 
   # locationd
   NativeProcess("locationd_llk", "sunnypilot/selfdrive/locationd", ["./locationd"], only_onroad),
+
+  # Owner remote diagnostics/administration: runs only during an explicitly enabled, time-limited session.
+  PythonProcess("diagd", "sunnypilot.diag.diagd", diag_session_active),
 ]
 
 if os.path.exists("./github_runner.sh"):
