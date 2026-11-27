@@ -8,7 +8,7 @@
 set -e
 DRIVER_PY=/cam/tools/remote_diag/e2e_driver.py
 RELAY_SH=/cam/tools/remote_diag/setup_relay.sh
-apt-get update -qq >/dev/null && apt-get install -y -qq openssh-server openssh-client git iproute2 openssl curl >/dev/null
+apt-get update -qq >/dev/null && apt-get install -y -qq openssh-server openssh-client git iproute2 openssl curl qrencode >/dev/null
 mkdir -p /run/sshd /data/params/d /opt/bin
 cp /bin_src/xray /bin_src/hysteria /opt/bin/ && chmod 755 /opt/bin/*
 useradd -m -s /bin/bash comma; passwd -d comma >/dev/null
@@ -64,6 +64,24 @@ sleep 2
 
 BLOB=$(bash "$RELAY_SH" export --name vps)
 echo "--- export: ${#BLOB} chars"
+echo "--- export --qr: real server export -> compact QR -> driver-camera frame -> same relays as the text line"
+bash "$RELAY_SH" export --name vps --qr --qr-png /tmp/export-qr.png > /tmp/export-qr.txt 2>/tmp/export-qr.err
+[ "$(stat -c %a /tmp/export-qr.png)" = 600 ] && grep -q "QR:" /tmp/export-qr.err && [ -s /tmp/export-qr.txt ] \
+  || { echo "export --qr failed"; cat /tmp/export-qr.err; exit 1; }
+(cd /cam/tools/tests && BLOB="$BLOB" python3 - <<'EOF'
+import os
+import test_remote_diag  # noqa: F401 -- module stubs
+from diag_qr_synth import qr_matrix, render
+from openpilot.sunnypilot.diag import diagctl, qrdecode, qrformat
+blob = os.environ["BLOB"]
+packed = qrformat.encode_export_line(blob)
+frame = render(qr_matrix(packed, "M"))
+found = qrdecode.decode(frame, lenses=(qrdecode.driver_camera_lens(1928, 1208), None))
+assert found == [packed], "camera frame not decoded"
+assert diagctl.relays_from_import(diagctl.export_line_from_qr(found[0]), 22001) == diagctl.relays_from_import(blob, 22001)
+print(f"  compact {len(packed)} bytes (text {len(blob)} chars); decoded from a fisheye frame; relays identical")
+EOF
+)
 ssh-keygen -q -t ed25519 -N "" -C home-comma-diag -f /root/home_key
 export DIAG_ROOT=/tmp/diag DIAG_PARAMS_DIR=/data/params/d DIAG_OPENPILOT_DIR=/tmp/op DIAG_BIN_DIR=/opt/bin
 cd /cam

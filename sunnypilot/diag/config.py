@@ -11,7 +11,9 @@ from openpilot.sunnypilot.diag.protocols import TransportError, validate_transpo
 
 SCHEMA_VERSION = 1
 MAX_CONFIG_BYTES = 64 * 1024
-MAX_SERVERS = 8
+# One full `setup_relay.sh export` with a CDN domain is 10 routes (5 Xray + 3 CDN + Hysteria2 + SSH);
+# room for two such servers plus extra ladder steps (e.g. a whitelisted relay).
+MAX_SERVERS = 24
 _HOST = re.compile(r"\A(?=.{1,253}\Z)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*\Z")
 _IPV4 = re.compile(r"\A(?:\d{1,3}\.){3}\d{1,3}\Z")
 _USER = re.compile(r"\A[a-z_][a-z0-9_-]{0,31}\Z")

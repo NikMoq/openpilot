@@ -3792,6 +3792,35 @@ This only toggles the visibility of the controls; it does not toggle the actual 
     <message><source>%1 min left</source><translation>осталось %1 мин</translation></message>
     <message><source>routes: %1</source><translation>маршрутов: %1</translation></message>
     <message><source>bridge down</source><translation>мост недоступен</translation></message>
+    <message><source>Set up by QR</source><translation>Настроить по QR</translation></message>
+    <message><source>SCAN</source><translation>ОТКРЫТЬ</translation></message>
+    <message><source>Show the QR code printed by setup_relay.sh export --qr to the driver camera. The settings are applied only after you confirm them. Available while the car is off.</source><translation>Покажите камере салона QR-код из setup_relay.sh export --qr. Настройки применяются только после вашего подтверждения. Доступно, пока машина заглушена.</translation></message>
+    <message><source>Device key</source><translation>Ключ устройства</translation></message>
+    <message><source>SHOW</source><translation>ПОКАЗАТЬ</translation></message>
+    <message><source>Shows the setup_relay.sh add-device command with this device's key as a QR code for your phone.</source><translation>Показывает команду setup_relay.sh add-device с ключом этого устройства в виде QR-кода для телефона.</translation></message>
+</context>
+
+<context>
+    <name>DiagQr</name>
+    <message><source>Set up by QR code</source><translation>Настройка по QR-коду</translation></message>
+    <message><source>Cancel</source><translation>Отмена</translation></message>
+    <message><source>Apply</source><translation>Применить</translation></message>
+    <message><source>Applying…</source><translation>Применяю…</translation></message>
+    <message><source>Server found: %1 (%2)</source><translation>Найден сервер: %1 (%2)</translation></message>
+    <message><source>Routes: %1 — %2.</source><translation>Маршрутов: %1 — %2.</translation></message>
+    <message><source>The remote access channel will stay on while the device runs. Apply these settings?</source><translation>Канал удалённого доступа будет включён всё время, пока устройство работает. Применить эти настройки?</translation></message>
+    <message><source>Settings applied. Routes: %1</source><translation>Настройки применены. Маршрутов: %1</translation></message>
+    <message><source>Scan this code with your phone and run the command on the server:</source><translation>Отсканируйте этот код телефоном и выполните команду на сервере:</translation></message>
+    <message><source>Done</source><translation>Готово</translation></message>
+    <message><source>This QR code does not contain relay settings.</source><translation>В этом QR-коде нет настроек сервера.</translation></message>
+    <message><source>Could not apply the settings.</source><translation>Не удалось применить настройки.</translation></message>
+    <message><source>Show the QR code from &quot;setup_relay.sh export --qr&quot; to the driver camera.</source><translation>Покажите камере салона QR-код из «setup_relay.sh export --qr».</translation></message>
+    <message><source>Hold the phone 15–30 cm from the camera with the screen at full brightness and keep the whole code in view.</source><translation>Держите телефон в 15–30 см от камеры, яркость экрана максимальная, код целиком в кадре.</translation></message>
+    <message><source>Scanning stopped.</source><translation>Сканирование остановлено.</translation></message>
+    <message><source>QR setup works only while the car is off.</source><translation>Настройка по QR работает только при заглушенной машине.</translation></message>
+    <message><source>Starting the camera…</source><translation>Запуск камеры…</translation></message>
+    <message><source>Device key</source><translation>Ключ устройства</translation></message>
+    <message><source>Scan with your phone and run on the relay server. The key only allows holding the tunnel to one port.</source><translation>Отсканируйте телефоном и выполните на сервере. Ключ позволяет только держать туннель на одном порту.</translation></message>
 </context>
 
 <context>

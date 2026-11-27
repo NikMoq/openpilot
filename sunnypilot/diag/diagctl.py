@@ -25,7 +25,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from openpilot.sunnypilot.diag import bundle as diag_bundle
-from openpilot.sunnypilot.diag import devops
+from openpilot.sunnypilot.diag import devops, qrformat
 from openpilot.sunnypilot.diag.config import (EXAMPLE_CONFIG, ConfigError, DiagConfig, RelayServer, atomic_write, config_to_payload,
                                               diag_root, ensure_dirs, load_config, parse_config)
 from openpilot.sunnypilot.diag.session import audit, disable, enable, session_remaining_s
@@ -121,6 +121,64 @@ def route(args, root: Path) -> int:
   return 0
 
 
+def add_device_command(public_key: str, remote_port: int) -> str:
+  return f'sudo bash setup_relay.sh add-device "{public_key}" {remote_port}'
+
+
+def apply_servers(root: Path, new_servers: tuple[RelayServer, ...], *, add: bool, always_on: bool, local_port: int | None = None,
+                  device_name: str = "mrone", source: str = "cli") -> tuple[DiagConfig, str]:
+  """Write config.json with new relays (replacing same-named ones when add) and ensure the device key.
+
+  Returns (config, device public key). ConfigError leaves config.json untouched.
+  """
+  ensure_dirs(root)
+  existing = None
+  if add:
+    try:
+      existing = load_config(root)
+    except ConfigError:
+      existing = None
+  if existing is not None:
+    names = {s.name for s in new_servers}
+    servers = tuple(s for s in existing.servers if s.name not in names) + new_servers
+    config = replace(existing, servers=servers, always_on=always_on or existing.always_on,
+                     local_port=local_port if local_port is not None else existing.local_port)
+  else:
+    config = DiagConfig(new_servers, local_port=local_port if local_port is not None else 22, device_name=device_name,
+                        always_on=always_on)
+  payload = config_to_payload(config)
+  parse_config(payload)
+  atomic_write(root / "config.json", (json.dumps(payload, indent=2) + "\n").encode())
+  key = generate_device_key(root, comment=f"comma-diag-{config.device_name}")
+  public = key.with_suffix(".pub").read_text().strip()
+  audit("setup", root=root, relay=new_servers[0].name, always_on=config.always_on, source=source)
+  return config, public
+
+
+def export_line_from_qr(payload: bytes) -> str:
+  """QR content -> v1 export line: the compact binary form (setup_relay.sh export --qr) or the text line itself."""
+  if payload.startswith(qrformat.MAGIC):
+    try:
+      return qrformat.decode_to_export_line(payload)
+    except qrformat.FormatError as error:
+      raise ConfigError(f"QR: {error}") from None
+  try:
+    text = payload.decode("ascii").strip()
+  except UnicodeDecodeError:
+    raise ConfigError("QR does not contain relay settings") from None
+  relays_from_import(text, 22001)
+  return text
+
+
+def import_summary(line: str, remote_port: int = 22001) -> dict:
+  """Validated overview of an export line for the confirmation screen (no secrets)."""
+  servers = tuple(relays_from_import(line, remote_port))
+  parse_config(config_to_payload(DiagConfig(servers)))
+  data = json.loads(base64.b64decode(line.strip(), validate=True))
+  return {"name": str(data.get("name", ""))[:32], "address": str(data.get("address", ""))[:253], "routes": len(servers),
+          "transports": [s.transport["protocol"] + ("-cdn" if s.name.endswith("-cdn") else "") if s.transport else "ssh" for s in servers]}
+
+
 def setup(args, root: Path) -> int:
   ensure_dirs(root)
   if args.import_blob:
@@ -136,30 +194,12 @@ def setup(args, root: Path) -> int:
     new_servers = (RelayServer(args.name, args.host, args.port, args.user, args.remote_port, normalize_host_key(args.host_key),
                                args.proxy_command),)
   server = new_servers[0]
-  existing = None
-  if args.add:
-    try:
-      existing = load_config(root)
-    except ConfigError:
-      existing = None
-  if existing is not None:
-    names = {s.name for s in new_servers}
-    servers = tuple(s for s in existing.servers if s.name not in names) + new_servers
-    config = replace(existing, servers=servers, always_on=args.always_on or existing.always_on,
-                     local_port=args.local_port if args.local_port is not None else existing.local_port)
-  else:
-    config = DiagConfig(new_servers, local_port=args.local_port if args.local_port is not None else 22,
-                        device_name=args.device_name, always_on=args.always_on)
-  payload = config_to_payload(config)
   try:
-    parse_config(payload)
+    config, public = apply_servers(root, new_servers, add=args.add, always_on=args.always_on, local_port=args.local_port,
+                                   device_name=args.device_name)
   except ConfigError as error:
     print(f"Ошибка: {error}")
     return 1
-  atomic_write(root / "config.json", (json.dumps(payload, indent=2) + "\n").encode())
-  key = generate_device_key(root, comment=f"comma-diag-{config.device_name}")
-  public = key.with_suffix(".pub").read_text().strip()
-  audit("setup", root=root, relay=server.name, always_on=config.always_on)
   if args.home_key:
     added = authorize_home_key(args.home_key)
     print("Домашний ключ добавлен в SSH-ключи устройства" if added else "Домашний ключ уже есть на устройстве")
@@ -167,7 +207,7 @@ def setup(args, root: Path) -> int:
   for relay in new_servers:
     print(f"  {relay.name}: " + (relay.transport["protocol"] if relay.transport else f"ssh {relay.host}:{relay.port}"))
   print("\nНа сервере выполните (добавит ключ устройства с ограничениями):")
-  print(f'  sudo bash setup_relay.sh add-device "{public}" {server.remote_port}')
+  print("  " + add_device_command(public, server.remote_port))
   print("\nили вручную в ~tunnel/.ssh/authorized_keys:\n  " + server_authorized_line(public, server.remote_port))
   return 0
 

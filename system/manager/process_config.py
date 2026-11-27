@@ -11,6 +11,7 @@ from openpilot.system.hardware.hw import Paths
 from openpilot.sunnypilot.mapd.mapd_manager import MAPD_PATH
 from openpilot.sunnypilot.diag.session import SessionGate
 from openpilot.sunnypilot.diag.egress import osm_env_path
+from openpilot.sunnypilot.diag.qrgate import QrScanGate
 
 from sunnypilot.models.helpers import get_active_model_runner
 from sunnypilot.sunnylink.utils import sunnylink_need_register, sunnylink_ready, use_sunnylink_uploader
@@ -19,11 +20,13 @@ WEBCAM = os.getenv("USE_WEBCAM") is not None
 
 # Re-reads session.json only when it changes; no file or an expired session -> diagd stopped.
 diag_session_active = SessionGate()
+# Offroad and the «Настроить по QR» screen is open: driver camera + QR scanner.
+diag_qr_scan = QrScanGate()
 _OSM_ENV = osm_env_path()
 MAPD_LAUNCH = f"set -a; [ -r '{_OSM_ENV}' ] && . '{_OSM_ENV}'; set +a; exec {MAPD_PATH} > /dev/null 2>&1"
 
 def driverview(started: bool, params: Params, CP: car.CarParams) -> bool:
-  return started or params.get_bool("IsDriverViewEnabled")
+  return started or params.get_bool("IsDriverViewEnabled") or diag_qr_scan(started)
 
 def notcar(started: bool, params: Params, CP: car.CarParams) -> bool:
   return started and CP.notCar
@@ -205,6 +208,7 @@ procs += [
 
   # Owner remote diagnostics/administration: runs only during an explicitly enabled, time-limited session.
   PythonProcess("diagd", "sunnypilot.diag.diagd", diag_session_active),
+  PythonProcess("diag_qrscan", "sunnypilot.diag.qrscan", diag_qr_scan),
 ]
 
 if os.path.exists("./github_runner.sh"):
