@@ -1,0 +1,38 @@
+# CLAUDE.md — контекст проекта для Claude
+
+Русифицированный форк sunnypilot/openpilot для comma 3 (владелец — NikMoq, GitHub `NikMoq/openpilot`).
+Пользователь общается по-русски; отвечать по-русски.
+
+## Ветки
+- `waze` — текущая рабочая ветка: онлайн-камеры Waze и Яндекс поверх базы камер РФ, автосмена ограничения скорости.
+- `stable` — основная установочная ветка (`NikMoq/stable`), `waze` ответвлена от `43f97a9`.
+- Другие на remote: `ICBM`, `cam2`, `dev`, `ui9`; локально также `pqplatform`, `res` (VW PQ, ICBM).
+- Коммитить/пушить только по явной просьбе пользователя. Устройство (comma) без подтверждения не трогать.
+
+## Где живёт код камер
+Всё работает в одном Python-процессе `mapd_manager` (`system/manager/process_config.py`, `always_run`),
+1 Гц, `config_realtime_process([0,1,2,3], 5)` — SCHED_FIFO и **`gc.disable()`** (см. `common/realtime.py`).
+- `sunnypilot/mapd/mapd_manager.py` — главный цикл: `camera_updater.tick()`, `OsmMapData.tick()`, `MemoryGuard.tick()`.
+- `sunnypilot/mapd/live_map_data/osm_map_data.py` — слияние источников, индекс, выбор камеры для управления.
+- `sunnypilot/mapd/waze_updater.py`, `waze_policy.py`, `waze/*` — Waze (поток на загрузку, urllib).
+- `sunnypilot/mapd/yandex_updater.py`, `yandex_policy.py`, `yandex/*` — Яндекс (поток + дочерний Python-процесс `yandex/native_worker.py`).
+- `sunnypilot/mapd/camera_osm_bridge.py`, `camera_provider_roads.py`, `camera_speed_source.py`, `speed_cameras.py`.
+- `sunnypilot/mapd/memory_guard.py` — периодический `gc.collect()` + `malloc_trim`, лимит арен malloc, лог `mapd_memory`.
+- Предупреждение «Мало оперативной памяти»: `selfdrive/selfdrived/selfdrived.py` (`memoryUsagePercent > 90`), процент из `psutil.virtual_memory().percent` в `system/hardware/hardwared.py`.
+
+## Тесты (Windows-машина пользователя)
+Docker Desktop нужен запущенным (`"/c/Program Files/Docker/Docker/Docker Desktop.exe" &`).
+Образ: `docker build -t pq35-cam-python-checks:local -f tools/tests/Dockerfile.camera-deps tools/tests`.
+Прогон (Git Bash; не использовать `-w /cam` — Git Bash портит путь, поэтому `cd /cam` внутри):
+
+```
+docker run --rm --mount "type=bind,source=C:\Users\МИХАИЛ\Documents\Codex\2026-05-21\nikmoq-openpilot-https-github-com-nikmoq,target=/cam,readonly" --mount "type=bind,source=C:\Users\МИХАИЛ\Documents\Codex\2026-05-21\nikmoq-openpilot-https-github-com-nikmoq\opendbc_repo\opendbc\car\car.capnp,target=/cam/cereal/car.capnp,readonly" pq35-cam-python-checks:local sh -c "cd /cam && PYTHONPATH=/cam/opendbc_repo python -m pytest -c tools/tests/camera_replay_pytest.ini -p no:cacheprovider tools/tests/test_mapd_memory_stability.py tools/tests/test_camera*.py tools/tests/test_cityguide*.py tools/tests/test_waze*.py tools/tests/test_yandex*.py tools/tests/test_pq_icbm_release.py tools/tests/test_pq_icbm_wrapper_preflight.py -q --tb=short"
+```
+Эталон на 27.11.2026: 1575 passed, 9 skipped (~2.5 мин). Линт: `ruff check <файлы>`.
+В этой среде прямой запуск `python`/`pytest` на хосте блокируется политикой разрешений — тесты гонять через Docker.
+
+## Правила изменений
+- Не менять логику допуска/свежести/подтверждения камер и ограничения управления без явного запроса.
+- Любая оптимизация должна сохранять поведение; для кэшей — тест эквивалентности с исходной реализацией.
+- Новые записи CHANGELOG.md — сверху, по-русски (файл показывается на устройстве).
+- Текущее состояние работы и открытые вопросы — в `HANDOFF.md`.

@@ -70,7 +70,14 @@ class _HTTPDeadline:
         connection.close()
         last_error = error
     if last_error is not None:
-      raise last_error
+      try:
+        raise last_error
+      finally:
+        # Break exception -> traceback -> frame -> last_error, as
+        # socket.create_connection does. mapd runs with gc disabled, so this
+        # cycle would otherwise pin every caller's locals (response bodies,
+        # event batches) after each failed connection.
+        last_error = None
     raise OSError("speed-camera HTTP host resolved to no addresses")
 
 

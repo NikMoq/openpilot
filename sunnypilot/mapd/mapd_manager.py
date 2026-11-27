@@ -21,6 +21,7 @@ from openpilot.system.hardware.hw import Paths
 from openpilot.sunnypilot.mapd import MAPD_PATH
 from openpilot.sunnypilot.mapd.camera_updater import CameraDatabaseUpdater, CameraParams
 from openpilot.sunnypilot.mapd.mapd_installer import VERSION, update_installed_version
+from openpilot.sunnypilot.mapd.memory_guard import MemoryGuard
 
 # PFEIFER - MAPD {{
 params = Params()
@@ -121,6 +122,8 @@ def update_osm_db() -> None:
 
 
 def main_thread():
+  # Before any provider thread exists: cap malloc arenas, then trim periodically.
+  memory_guard = MemoryGuard(logger=cloudlog.event)
   update_installed_version(VERSION, params)
   config_realtime_process([0, 1, 2, 3], 5)
 
@@ -144,6 +147,7 @@ def main_thread():
     update_osm_db()
     camera_updater.tick()
     live_map_sp.tick()
+    memory_guard.tick()
     rk.keep_time()
 
 
