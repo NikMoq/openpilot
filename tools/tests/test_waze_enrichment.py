@@ -62,7 +62,8 @@ def test_enrichment_budget_is_bounded_and_unrelated_events_do_not_fetch_roads(tm
   assert backend.enrich_events([irrelevant]) == [irrelevant] and not calls
   reports = [report() for _ in range(33)]
   enriched = backend.enrich_events(reports)
-  assert len(enriched) == 33 and backend.road_error_count == 1
+  # The lookup cap is a budget, not an error shown to the driver.
+  assert len(enriched) == 33 and backend.road_error_count == 0 and backend.road_skipped_count == 1
   assert enriched[-1]['road_match_status'] == 'unknown'
   assert len(calls) <= 4
 
@@ -112,4 +113,4 @@ def test_nearest_report_gets_road_budget_even_when_received_after_32_far_reports
   assert roads.calls[0] == (near['latitude'], near['longitude'])
   assert len(roads.calls) == 32
   assert {item['source_id'] for item in output} == {item['source_id'] for item in [*far, near]}
-  assert len(output) == 33 and backend.road_error_count == 1
+  assert len(output) == 33 and backend.road_error_count == 0 and backend.road_skipped_count == 1
