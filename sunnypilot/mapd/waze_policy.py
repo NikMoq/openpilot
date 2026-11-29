@@ -10,7 +10,8 @@ import json
 import math
 from collections.abc import Iterable, Mapping
 
-from openpilot.sunnypilot.mapd.speed_cameras import CameraSpatialIndex, SpeedCamera, _distance_and_bearing
+from openpilot.sunnypilot.mapd.speed_cameras import (CameraSpatialIndex, SpeedCamera, _distance_and_bearing,
+                                                     transient_report_beside_primary)
 
 MOBILE_TTL_S = 180.0
 FIXED_TTL_S = 12 * 3600.0
@@ -298,17 +299,20 @@ def merge_camera_sources(russian: Iterable[SpeedCamera], waze: Iterable[SpeedCam
   for camera in additions:
     if camera.source_id in identities:
       continue
-    hidden_by_primary = False
     if not waze_control_evidence(camera):
+      blockers = []
       for original in index.query(camera.latitude, camera.longitude, 50):
         if not original.allowed_auto_control or _distance_and_bearing(camera.latitude, camera.longitude, original)[0] > 50:
           continue
         opposite = (camera.direction_deg is not None and original.direction_deg is not None and
                     abs((camera.direction_deg - original.direction_deg + 180) % 360 - 180) > 90)
         if not opposite:
-          hidden_by_primary = True
-          break
-    if not hidden_by_primary:
-      primary.append(camera)
-      identities.add(camera.source_id)
+          blockers.append(original)
+      if blockers:
+        # A tripod beside a one-way primary stays visible from the other approach.
+        camera = transient_report_beside_primary(camera, blockers)
+        if camera is None:
+          continue
+    primary.append(camera)
+    identities.add(camera.source_id)
   return primary

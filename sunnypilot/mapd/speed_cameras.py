@@ -12,7 +12,7 @@ import csv
 import io
 import json
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from collections.abc import Iterable
 from typing import Any
 
@@ -361,9 +361,64 @@ def _distance_and_bearing(latitude: float, longitude: float, camera: SpeedCamera
   return distance, bearing
 
 
+WARNING_DIRECTION_TOLERANCE_DEG = 60
+# Transient reports (a tripod, a patrol) are separate devices from any nearby
+# fixed camera; Waze mobile RT reports and Yandex mobile/police warnings.
+TRANSIENT_PROVIDER_PREFIXES = ("waze:mobile:", "yandex:mobile:", "yandex:warning:")
+
+
+def _angle(a: float, b: float) -> float:
+  return abs((a - b + 180) % 360 - 180)
+
+
+def approach_directions(camera: SpeedCamera) -> list[float] | None:
+  """Travel headings a warning applies to; ``None`` means every approach."""
+  if camera.direction_deg is None or camera.direction_type not in (1, 2):
+    return None
+  directions = [camera.direction_deg]
+  if camera.second_direction_deg is not None:
+    directions.append(camera.second_direction_deg)
+  if camera.direction_type == 2:
+    directions += [(direction + 180) % 360 for direction in tuple(directions)]
+  return directions
+
+
+def transient_report_beside_primary(camera: SpeedCamera, primaries: Iterable[SpeedCamera]) -> SpeedCamera | None:
+  """Keep an undirected transient report where nearby primary cameras do not warn.
+
+  A qualified primary camera within 50 m used to hide every undirected provider
+  warning. A one-way primary is invisible from the opposite approach, so a
+  tripod reported beside it vanished for exactly the drivers it faced. Return
+  None when the primaries warn on every approach (the report adds nothing),
+  otherwise the same report restricted to the approaches they leave uncovered,
+  so it never shadows the primary on its own approach. Other cameras unchanged.
+  """
+  if camera.direction_deg is not None or not camera.camera_type.startswith(TRANSIENT_PROVIDER_PREFIXES):
+    return None
+  covered: list[float] = []
+  for primary in primaries:
+    directions = approach_directions(primary)
+    if directions is None:
+      return None
+    covered += directions
+  uncovered: list[float] = []
+  for direction in covered:
+    opposite = (direction + 180) % 360
+    if (all(_angle(opposite, d) > WARNING_DIRECTION_TOLERANCE_DEG for d in covered) and
+        all(_angle(opposite, d) > 1 for d in uncovered)):
+      uncovered.append(opposite)
+  if not uncovered:
+    return None
+  if len(uncovered) > 2:
+    return camera
+  uncovered.sort()
+  return replace(camera, direction_deg=uncovered[0], direction_type=1,
+                 second_direction_deg=uncovered[1] if len(uncovered) == 2 else None)
+
+
 def find_nearest_camera(cameras: Iterable[SpeedCamera], latitude: float, longitude: float,
                         heading_deg: float | None = None, max_distance_m: float = 5_000,
-                        direction_tolerance_deg: float = 60) -> CameraMatch | None:
+                        direction_tolerance_deg: float = WARNING_DIRECTION_TOLERANCE_DEG) -> CameraMatch | None:
   """Return the closest camera ahead, or ``None`` when no match is reliable."""
   if isinstance(cameras, CameraSpatialIndex):
     cameras = cameras.query(latitude, longitude, max_distance_m)
@@ -376,13 +431,9 @@ def find_nearest_camera(cameras: Iterable[SpeedCamera], latitude: float, longitu
       delta = abs((bearing - heading_deg + 180) % 360 - 180)
       if delta > 90:
         continue
-      if camera.direction_deg is not None and camera.direction_type in (1, 2):
-        directions = [camera.direction_deg]
-        if camera.second_direction_deg is not None:
-          directions.append(camera.second_direction_deg)
-        if camera.direction_type == 2:
-          directions += [(direction + 180) % 360 for direction in tuple(directions)]
-        camera_delta = min(abs((heading_deg - direction + 180) % 360 - 180) for direction in directions)
+      directions = approach_directions(camera)
+      if directions is not None:
+        camera_delta = min(_angle(heading_deg, direction) for direction in directions)
         if camera_delta > direction_tolerance_deg:
           continue
     matches.append(CameraMatch(camera, distance, bearing))
