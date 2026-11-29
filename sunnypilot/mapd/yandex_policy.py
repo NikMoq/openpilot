@@ -4,7 +4,7 @@ import hashlib
 import json
 import math
 
-from openpilot.sunnypilot.mapd.speed_cameras import CameraSpatialIndex, SpeedCamera
+from openpilot.sunnypilot.mapd.speed_cameras import CameraSpatialIndex, SpeedCamera, transient_report_beside_primary
 from openpilot.sunnypilot.mapd.yandex.native_snapshot import _bearing, _distance
 
 MAX_EVENT_BYTES = 16 * 1024
@@ -220,7 +220,7 @@ def merge_yandex_sources(base, yandex, now, *, base_index=None):
     if camera.source_id in identities:
       continue
     if not yandex_control_evidence(camera):
-      hidden = False
+      blockers = []
       for original in index.query(camera.latitude, camera.longitude, 50):
         if (not original.allowed_auto_control or
             _distance((camera.longitude, camera.latitude), (original.longitude, original.latitude)) > 50):
@@ -228,10 +228,12 @@ def merge_yandex_sources(base, yandex, now, *, base_index=None):
         opposite = (camera.direction_deg is not None and original.direction_deg is not None and
                     abs((camera.direction_deg - original.direction_deg + 180) % 360 - 180) > 90)
         if not opposite:
-          hidden = True
-          break
-      if hidden:
-        continue
+          blockers.append(original)
+      if blockers:
+        # A patrol beside a one-way primary stays visible from the other approach.
+        camera = transient_report_beside_primary(camera, blockers)
+        if camera is None:
+          continue
     result.append(camera)
     identities.add(camera.source_id)
   return result
