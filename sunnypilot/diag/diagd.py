@@ -14,12 +14,37 @@ import json
 import time
 from pathlib import Path
 
-from openpilot.sunnypilot.diag.config import ConfigError, atomic_write, config_stamp, diag_root, ensure_dirs, load_config
+from openpilot.sunnypilot.diag import subscription
+from openpilot.sunnypilot.diag.config import (ConfigError, atomic_write, config_stamp, diag_root, ensure_dirs, load_config,
+                                              private_dir)
 from openpilot.sunnypilot.diag.egress import EgressManager
+from openpilot.sunnypilot.diag.protocols import SUBSCRIPTION
 from openpilot.sunnypilot.diag.session import audit, session_remaining_s
 from openpilot.sunnypilot.diag.transport import TunnelSupervisor, device_key, generate_device_key
 
 LOOP_S = 2.
+STRUGGLING_FAILURES = 2  # tunnel failures in a row that trigger an early re-rank of VPN servers
+
+
+def uses_subscription(config) -> bool:
+  return config is not None and any(s.transport and s.transport["protocol"] == SUBSCRIPTION for s in config.servers)
+
+
+_vpn_cache: dict = {}
+
+
+def vpn_status(root: Path) -> dict:
+  """Subscription summary for status.json; re-read only when the file changed (diagd loops every 2 s)."""
+  path = subscription.state_path(private_dir(root))
+  try:
+    stamp = (str(path), path.stat().st_mtime_ns)
+  except OSError:
+    return {"servers": 0, "kept": 0, "error": "no_subscription"}
+  if _vpn_cache.get("stamp") != stamp:
+    state = subscription.load_state(private_dir(root))
+    _vpn_cache.update(stamp=stamp, value={"servers": len(state.get("links", [])), "kept": len(state.get("ranked", [])),
+                                          "error": state.get("error")})
+  return dict(_vpn_cache["value"])
 
 
 def write_status(root: Path, status: dict) -> None:
@@ -28,9 +53,10 @@ def write_status(root: Path, status: dict) -> None:
 
 def run(root: Path | None = None, *, iterations: int | None = None, sleep=time.sleep, supervisor_factory=TunnelSupervisor,
         egress_factory=EgressManager, wall_clock=time.time,  # noqa: TID251 -- status timestamps are Unix time for the UI
-        keygen=generate_device_key) -> None:
+        keygen=generate_device_key, refresher_factory=subscription.Refresher) -> None:
   root = ensure_dirs(root or diag_root())
   supervisor, egress, config, config_error, loaded_stamp, last = None, None, None, None, object(), None
+  refresher = refresher_factory(private_dir(root), socks_port=lambda: supervisor.subscription_socks_port() if supervisor else None)
   audit("diagd_start", root=root)
   try:
     count = 0
@@ -63,8 +89,12 @@ def run(root: Path | None = None, *, iterations: int | None = None, sleep=time.s
       if supervisor is None:
         status = {"state": "config_error", "error": config_error}
       else:
-        status = supervisor.step(always_on or remaining > 0)
+        active = always_on or remaining > 0
+        status = supervisor.step(active)
         status["egress"] = egress.step()
+        if uses_subscription(config):
+          refresher.step(active, struggling=supervisor.failures >= STRUGGLING_FAILURES)
+          status["vpn"] = vpn_status(root)
       status = {**status, "always_on": always_on, "remaining_s": round(remaining), "updated_at": round(wall_clock())}
       comparable = {key: value for key, value in status.items() if key != "updated_at"}
       if comparable != last:

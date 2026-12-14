@@ -10,6 +10,7 @@
   python -m openpilot.sunnypilot.diag.diagctl bundle    # собрать пакет диагностики
   python -m openpilot.sunnypilot.diag.diagctl setup --host H --host-key "ssh-ed25519 AAAA..." [--always-on]
   python -m openpilot.sunnypilot.diag.diagctl live      # быстрый снимок состояния (в дороге)
+  python -m openpilot.sunnypilot.diag.diagctl vpn https://...  # VPN-подписка (или QR подписки камере водителя)
   python -m openpilot.sunnypilot.diag.diagctl update waze [--parked] [--reboot]
   python -m openpilot.sunnypilot.diag.diagctl rollback [--parked] [--reboot]
 """
@@ -21,13 +22,15 @@ import binascii
 import json
 import re
 import sys
+import urllib.parse
 from dataclasses import replace
 from pathlib import Path
 
 from openpilot.sunnypilot.diag import bundle as diag_bundle
-from openpilot.sunnypilot.diag import devops, qrformat
+from openpilot.sunnypilot.diag import devops, qrformat, subscription
 from openpilot.sunnypilot.diag.config import (EXAMPLE_CONFIG, ConfigError, DiagConfig, RelayServer, atomic_write, config_to_payload,
-                                              diag_root, ensure_dirs, load_config, parse_config)
+                                              diag_root, ensure_dirs, load_config, parse_config, private_dir)
+from openpilot.sunnypilot.diag.protocols import SUBSCRIPTION
 from openpilot.sunnypilot.diag.session import audit, disable, enable, session_remaining_s
 from openpilot.sunnypilot.diag.transport import device_key, generate_device_key
 
@@ -54,6 +57,23 @@ def authorize_home_key(public_key: str, params_dir: Path | None = None) -> bool:
   if any(" ".join(line.split()[:2]) == material for line in current.splitlines()):
     return False
   atomic_write(path, (current.rstrip("\n") + ("\n" if current.strip() else "") + public_key + "\n").encode(), 0o644)
+  return True
+
+
+def ensure_ssh_enabled(params_dir: Path | None = None) -> bool:
+  """The tunnel only reaches the device's sshd if SSH is switched on (Settings → Developer → SSH)."""
+  path = (params_dir or diag_bundle._params_dir()) / "SshEnabled"
+  if not path.parent.is_dir():
+    return False  # not a device (PC tools/tests): nothing to switch
+  try:
+    if path.read_bytes().strip() == b"1":
+      return False
+  except OSError:
+    pass
+  try:
+    atomic_write(path, b"1", 0o644)
+  except OSError:
+    return False  # the owner can still switch SSH on in the menu
   return True
 
 
@@ -121,12 +141,116 @@ def route(args, root: Path) -> int:
   return 0
 
 
+VPN_SUFFIX = "-vpn"
+
+
+def with_vpn_routes(servers: tuple[RelayServer, ...]) -> tuple[RelayServer, ...]:
+  """Put a VPN-subscription route in front for every relay reachable on a public SSH address.
+
+  The VPN provider keeps entry servers that pass operator whitelists; SSH (relay host key pinned)
+  then goes through it to the relay's public sshd. Our own transports stay as the next steps.
+  """
+  plain = [s for s in servers if not s.name.endswith(VPN_SUFFIX)]
+  vpn = []
+  for server in plain:
+    if server.transport is None and server.proxy_command is None and server.host not in ("127.0.0.1", "localhost"):
+      base = server.name[:-len("-ssh")] if server.name.endswith("-ssh") else server.name
+      vpn.append(replace(server, name=(base[:32 - len(VPN_SUFFIX)] + VPN_SUFFIX), transport={"protocol": SUBSCRIPTION}))
+  return tuple(vpn) + tuple(plain)
+
+
+def without_vpn_routes(servers: tuple[RelayServer, ...]) -> tuple[RelayServer, ...]:
+  return tuple(s for s in servers if not (s.transport and s.transport["protocol"] == SUBSCRIPTION))
+
+
+def subscription_url(root: Path) -> str | None:
+  return subscription.load_state(private_dir(root)).get("url")
+
+
+def subscription_from_qr(payload: bytes) -> str | None:
+  """A VPN subscription QR is just its URL; None when the code is something else."""
+  try:
+    text = payload.decode("utf-8").strip()
+  except UnicodeDecodeError:
+    return None
+  if not text.lower().startswith(("https://", "http://")):
+    return None
+  try:
+    return subscription.valid_url(text)
+  except subscription.SubscriptionError as error:
+    raise ConfigError(f"QR: {error}") from None
+
+
+def subscription_summary(root: Path, url: str) -> dict:
+  """Confirmation screen data (no secrets: the URL path is the account token, only the host is shown)."""
+  try:
+    servers = load_config(root).servers
+  except ConfigError:
+    servers = ()
+  return {"name": "VPN-подписка", "address": urllib.parse.urlsplit(url).hostname or "",
+          "routes": len(with_vpn_routes(servers)), "transports": [SUBSCRIPTION]}
+
+
+def apply_subscription(root: Path, url: str | None) -> DiagConfig | None:
+  """Store the subscription (None removes it) and rebuild VPN routes; config stays None without relays."""
+  ensure_dirs(root)
+  private = private_dir(root)
+  if url is None:
+    subscription.state_path(private).unlink(missing_ok=True)
+  else:
+    subscription.set_url(private, url)
+  try:
+    config = load_config(root)
+  except ConfigError:
+    audit("vpn_subscription", root=root, set=url is not None, relays=0)
+    return None
+  servers = with_vpn_routes(config.servers) if url is not None else without_vpn_routes(config.servers)
+  config = replace(config, servers=servers)
+  if config.egress is not None and all(s.name != config.egress.relay for s in servers):
+    config = replace(config, egress=None)
+  payload = config_to_payload(config)
+  parse_config(payload)
+  atomic_write(root / "config.json", (json.dumps(payload, indent=2) + "\n").encode())
+  audit("vpn_subscription", root=root, set=url is not None, relays=len(servers))
+  return config
+
+
+def vpn(args, root: Path) -> int:
+  if args.off:
+    apply_subscription(root, None)
+    print("VPN-подписка удалена")
+    return 0
+  if args.url:
+    try:
+      config = apply_subscription(root, args.url)
+    except (subscription.SubscriptionError, ConfigError) as error:
+      print(f"Ошибка: {error}")
+      return 1
+    if config is None or not any(s.name.endswith(VPN_SUFFIX) for s in config.servers):
+      print("Подписка сохранена. Добавьте сервер с открытым SSH (setup --import / QR сервера) — маршрут через VPN появится сам.")
+    else:
+      print("Подписка сохранена; маршруты через VPN: " + ", ".join(s.name for s in config.servers if s.name.endswith(VPN_SUFFIX)))
+    print("Список серверов загрузится и проверится автоматически, когда канал включён.")
+    return 0
+  state = subscription.load_state(private_dir(root))
+  if not state.get("url"):
+    print("VPN-подписка не задана")
+    return 1
+  nodes = subscription.candidates(state)
+  error = f"; ошибка: {state['error']}" if state.get("error") else ""
+  host, total = urllib.parse.urlsplit(state["url"]).hostname, len(state.get("links", []))
+  print(f"Подписка: {host}; серверов в списке: {total}; отобрано: {len(nodes)}{error}")
+  for node in nodes:
+    print(f"  {node['name'] or '-'}: {node['outbound']['protocol']} {node['address']}:{node['port']}")
+  return 0
+
+
 def add_device_command(public_key: str, remote_port: int) -> str:
   return f'sudo bash setup_relay.sh add-device "{public_key}" {remote_port}'
 
 
 def apply_servers(root: Path, new_servers: tuple[RelayServer, ...], *, add: bool, always_on: bool, local_port: int | None = None,
-                  device_name: str = "mrone", source: str = "cli") -> tuple[DiagConfig, str]:
+                  device_name: str = "mrone", source: str = "cli", params_dir: Path | None = None) -> tuple[DiagConfig, str]:
   """Write config.json with new relays (replacing same-named ones when add) and ensure the device key.
 
   Returns (config, device public key). ConfigError leaves config.json untouched.
@@ -146,12 +270,15 @@ def apply_servers(root: Path, new_servers: tuple[RelayServer, ...], *, add: bool
   else:
     config = DiagConfig(new_servers, local_port=local_port if local_port is not None else 22, device_name=device_name,
                         always_on=always_on)
+  if subscription_url(root):
+    config = replace(config, servers=with_vpn_routes(config.servers))
   payload = config_to_payload(config)
   parse_config(payload)
   atomic_write(root / "config.json", (json.dumps(payload, indent=2) + "\n").encode())
   key = generate_device_key(root, comment=f"comma-diag-{config.device_name}")
   public = key.with_suffix(".pub").read_text().strip()
-  audit("setup", root=root, relay=new_servers[0].name, always_on=config.always_on, source=source)
+  ssh_switched_on = ensure_ssh_enabled(params_dir)
+  audit("setup", root=root, relay=new_servers[0].name, always_on=config.always_on, source=source, ssh_enabled=ssh_switched_on)
   return config, public
 
 
@@ -238,6 +365,9 @@ def main(argv=None, root: Path | None = None) -> int:
   conf.add_argument("--always-on", action="store_true", help="канал поднят всегда, пока comma работает")
   conf.add_argument("--add", action="store_true", help="добавить сервер к существующим")
   conf.add_argument("--home-key", default=None, help="публичный ключ вашего ПК для входа на устройство")
+  vp = sub.add_parser("vpn", help="VPN-подписка: автоматический выбор быстрого сервера для канала")
+  vp.add_argument("url", nargs="?", default=None, help="ссылка подписки (https://...); без аргумента — состояние")
+  vp.add_argument("--off", action="store_true", help="удалить подписку и маршруты через VPN")
   rt = sub.add_parser("route", help="маршрут загрузок: напрямую / через мост / авто")
   rt.add_argument("target", nargs="?", choices=("updates", "osm"))
   rt.add_argument("mode", nargs="?", choices=("direct", "bridge", "auto"), default="auto")
@@ -255,6 +385,8 @@ def main(argv=None, root: Path | None = None) -> int:
     return setup(args, root)
   if args.command == "route":
     return route(args, root)
+  if args.command == "vpn":
+    return vpn(args, root)
   if args.command == "live":
     print(json.dumps(devops.live_snapshot(root=root), ensure_ascii=False, indent=2))
     return 0

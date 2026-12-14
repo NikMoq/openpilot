@@ -17,8 +17,9 @@ import sys
 import time
 from pathlib import Path
 
+from openpilot.sunnypilot.diag import subscription
 from openpilot.sunnypilot.diag.config import DiagConfig, RelayServer, atomic_write, private_dir
-from openpilot.sunnypilot.diag.protocols import client_config, helper_command
+from openpilot.sunnypilot.diag.protocols import SUBSCRIPTION, client_config, helper_command
 from openpilot.sunnypilot.diag.session import audit
 
 CONNECTED_AFTER_S = 10.  # ExitOnForwardFailure: alive this long == forwarding established
@@ -26,6 +27,7 @@ STABLE_AFTER_S = 120.    # resets the failure backoff
 BACKOFF_S = (5., 10., 30., 60., 120.)
 HELPER_READY_S = 15.
 TUNNEL_SOCKS_BASE = 10800
+HELPER_NICE = 19
 SOCKS_CONNECT = Path(__file__).with_name("socks_connect.py")
 
 
@@ -50,6 +52,16 @@ def _terminate(proc) -> None:
     pass
 
 
+def _lower_priority(proc) -> None:
+  """Helpers yield the CPU to everything else on the device (driving processes run realtime anyway)."""
+  pid = getattr(proc, "pid", None)
+  if isinstance(pid, int) and hasattr(os, "setpriority"):
+    try:
+      os.setpriority(os.PRIO_PROCESS, pid, HELPER_NICE)
+    except OSError:
+      pass
+
+
 def port_open(port: int, host: str = "127.0.0.1") -> bool:
   try:
     with socket.create_connection((host, port), timeout=0.5):
@@ -67,8 +79,13 @@ class Helper:
     self.proc = None
 
   def start(self) -> None:
-    atomic_write(self.config_path, json.dumps(client_config(self.transport, self.socks_port)).encode())
+    if self.transport["protocol"] == SUBSCRIPTION:
+      config = subscription.helper_config(self.config_path.parent, self.socks_port)  # OSError until servers are known
+    else:
+      config = client_config(self.transport, self.socks_port)
+    atomic_write(self.config_path, json.dumps(config).encode())
     self.proc = self._spawn(helper_command(self.transport, self.config_path))
+    _lower_priority(self.proc)
     deadline = self._clock() + HELPER_READY_S
     while self._clock() < deadline:
       if self.proc.poll() is not None:
@@ -148,6 +165,13 @@ class TunnelSupervisor:
   @property
   def server(self) -> RelayServer:
     return self.config.servers[self.index]
+
+  def subscription_socks_port(self) -> int | None:
+    """SOCKS port of a running VPN-subscription helper (lets a refresh go through the VPN itself)."""
+    transport = self.server.transport
+    if self.helper is not None and self.helper.alive() and transport and transport["protocol"] == SUBSCRIPTION:
+      return TUNNEL_SOCKS_BASE + self.index
+    return None
 
   def status(self) -> dict:
     if self.proc is None:

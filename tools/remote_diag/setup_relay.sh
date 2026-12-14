@@ -142,7 +142,8 @@ cmd_status() {
 
 state_get() { [ -f "$STATE" ] && grep -E "^$1=" "$STATE" | tail -1 | cut -d= -f2- || true; }
 state_set() {
-  install -d -m 700 "$STATE_DIR"
+  # 711: the DynamicUser transport services must traverse it to read their configs.
+  install -d -m 711 "$STATE_DIR"
   touch "$STATE"; chmod 600 "$STATE"
   grep -vE "^$1=" "$STATE" > "$STATE.tmp" || true
   echo "$1=$2" >> "$STATE.tmp"

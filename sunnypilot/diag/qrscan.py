@@ -42,6 +42,7 @@ class Scanner:
     self.root, self._decode, self._clock = root, decode, clock
     self.pending: bytes | None = None
     self.line: str | None = None
+    self.url: str | None = None  # VPN subscription found instead of relay settings
     self.token: str | None = None
     self.frames = 0
     self.state: dict = {}
@@ -78,16 +79,37 @@ class Scanner:
     if payload == self.pending:
       return
     try:
-      line = diagctl.export_line_from_qr(payload)
-      summary = diagctl.import_summary(line, self._remote_port())
+      url = diagctl.subscription_from_qr(payload)  # second kind of code: a VPN subscription link
+      if url is not None:
+        line, summary = None, diagctl.subscription_summary(self.root, url)
+      else:
+        line = diagctl.export_line_from_qr(payload)
+        summary = diagctl.import_summary(line, self._remote_port())
     except ConfigError as error:
       if self.pending is None:  # keep showing an already found valid code
         self.write_state("invalid", message=str(error)[:120])
       return
-    self.pending, self.line, self.token = payload, line, secrets.token_hex(8)
+    self.pending, self.line, self.url, self.token = payload, line, url, secrets.token_hex(8)
     atomic_write(pending_path(self.root), payload)
-    audit("qr_scanned", root=self.root, relay=summary["name"], routes=summary["routes"])
+    audit("qr_scanned", root=self.root, relay=summary["name"], routes=summary["routes"], kind="vpn" if url else "relay")
     self.write_state("found", token=self.token, summary=summary)
+
+  def _apply_subscription(self) -> None:
+    try:
+      config = diagctl.apply_subscription(self.root, self.url)
+      # Same relays (egress kept); only switches the channel to always-on as the screen promised.
+      _, public = diagctl.apply_servers(self.root, config.servers, add=True, always_on=True, source="qr") if config else (None, None)
+      if public is None:
+        public = diagctl.generate_device_key(self.root).with_suffix(".pub").read_text().strip()
+    except (ConfigError, OSError, ValueError) as error:
+      self.write_state("error", message=str(error)[:120])
+      return
+    pending_path(self.root).unlink(missing_ok=True)
+    self.done = True
+    routes = len(config.servers) if config else 0
+    audit("qr_applied", root=self.root, relay="vpn-subscription", routes=routes)
+    self.write_state("applied", routes=routes, device_key=public,
+                     add_device=diagctl.add_device_command(public, self._remote_port()))
 
   def check_confirm(self) -> None:
     path = confirm_path(self.root)
@@ -101,7 +123,10 @@ class Scanner:
       path.unlink(missing_ok=True)
       return
     path.unlink(missing_ok=True)
-    if self.done or self.line is None or not isinstance(request, dict) or request.get("token") != self.token:
+    if self.done or (self.line is None and self.url is None) or not isinstance(request, dict) or request.get("token") != self.token:
+      return
+    if self.url is not None:
+      self._apply_subscription()
       return
     port = self._remote_port()
     try:

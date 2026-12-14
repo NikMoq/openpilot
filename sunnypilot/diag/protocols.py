@@ -11,8 +11,10 @@ a transport only has to get bytes through censorship, DPI and IP blocking:
   vless-grpc     gRPC/HTTP2; works behind a CDN
   shadowsocks    Shadowsocks-2022 (AEAD, random-looking)
   hysteria2      QUIC with salamander obfuscation; tolerant of lossy links
+  vpn-subscription  a commercial VPN subscription (subscription.py): Xray picks the fastest live
+                 server; SSH then reaches the relay's public sshd through it
 
-Stdlib only. Servers only allow 127.0.0.1:22 as destination (no open proxy).
+Stdlib only. Our servers only allow 127.0.0.1:22 as destination (no open proxy).
 """
 from __future__ import annotations
 
@@ -21,7 +23,8 @@ import platform
 import re
 from pathlib import Path
 
-PROTOCOLS = ("vless-reality", "vless-xhttp", "vless-ws", "vless-grpc", "shadowsocks", "hysteria2")
+PROTOCOLS = ("vless-reality", "vless-xhttp", "vless-ws", "vless-grpc", "shadowsocks", "hysteria2", "vpn-subscription")
+SUBSCRIPTION = "vpn-subscription"  # servers come from private/vpn_subscription.json, not from the transport
 SS_METHODS = ("2022-blake3-aes-128-gcm", "2022-blake3-aes-256-gcm", "2022-blake3-chacha20-poly1305")
 FINGERPRINTS = ("chrome", "firefox", "safari", "edge", "ios", "android", "random", "randomized")
 _UUID = re.compile(r"\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\Z")
@@ -64,6 +67,8 @@ def validate_transport(raw) -> dict:
   protocol = raw.get("protocol")
   if protocol not in PROTOCOLS:
     raise TransportError(f"unknown transport protocol {protocol!r}")
+  if protocol == SUBSCRIPTION:
+    return {"protocol": protocol}
   out = {"protocol": protocol, "address": _host(raw.get("address"), "address"), "port": _port(raw.get("port"), "port")}
   if protocol.startswith("vless-"):
     out["uuid"] = _match(_UUID, raw.get("uuid"), "uuid")
