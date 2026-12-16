@@ -26,7 +26,11 @@ _OSM_ENV = osm_env_path()
 MAPD_LAUNCH = f"set -a; [ -r '{_OSM_ENV}' ] && . '{_OSM_ENV}'; set +a; exec {MAPD_PATH} > /dev/null 2>&1"
 
 def driverview(started: bool, params: Params, CP: car.CarParams) -> bool:
-  return started or params.get_bool("IsDriverViewEnabled") or diag_qr_scan(started)
+  return started or params.get_bool("IsDriverViewEnabled")
+
+def camera_on(started: bool, params: Params, CP: car.CarParams) -> bool:
+  # The QR screen only needs camera frames, not driver monitoring.
+  return driverview(started, params, CP) or diag_qr_scan(started)
 
 def notcar(started: bool, params: Params, CP: car.CarParams) -> bool:
   return started and CP.notCar
@@ -133,8 +137,8 @@ procs = [
   NativeProcess("stream_encoderd", "system/loggerd", ["./encoderd", "--stream"], notcar),
   PythonProcess("logmessaged", "system.logmessaged", always_run),
 
-  NativeProcess("camerad", "system/camerad", ["./camerad"], driverview, enabled=not WEBCAM),
-  PythonProcess("webcamerad", "tools.webcam.camerad", driverview, enabled=WEBCAM),
+  NativeProcess("camerad", "system/camerad", ["./camerad"], camera_on, enabled=not WEBCAM),
+  PythonProcess("webcamerad", "tools.webcam.camerad", camera_on, enabled=WEBCAM),
   PythonProcess("proclogd", "system.proclogd", only_onroad, enabled=platform.system() != "Darwin"),
   PythonProcess("journald", "system.journald", only_onroad, platform.system() != "Darwin"),
   #PythonProcess("micd", "system.micd", iscar),

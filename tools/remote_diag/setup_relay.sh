@@ -360,7 +360,8 @@ export_qr() {  # $1 export JSON; prints the QR in the terminal and saves a PNG (
 sys.stdout.buffer.write(qrformat.encode(json.loads(sys.argv[2])))' "$dir" "$json" > "$dir/qr.bin" \
     || { rm -rf "$dir"; die "настройки не помещаются в компактный QR (нестандартный сервер) — используйте текстовую строку"; }
   qrencode -8 -l M -m 2 -t ANSIUTF8 -r "$dir/qr.bin"
-  install -d -m 700 "$(dirname "$png")"
+  # Only create a missing folder: re-moding an existing one (the default is $STATE_DIR, 711) stops the transports.
+  [ -d "$(dirname "$png")" ] || install -d -m 700 "$(dirname "$png")"
   (umask 077; qrencode -8 -l M -m 4 -s 8 -o "$png" -r "$dir/qr.bin")
   chmod 600 "$png"
   echo "QR: $(stat -c %s "$dir/qr.bin") байт; картинка: $png (содержит ключи — не публикуйте)" >&2

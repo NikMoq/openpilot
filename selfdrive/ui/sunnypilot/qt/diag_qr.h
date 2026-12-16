@@ -8,6 +8,7 @@
  *   qr/request.json  written while this screen is open, refreshed every 15 s (scanner + camera run)
  *   qr/state.json    scanner progress; "found" carries a summary and a token, "applied" the add-device line
  *   qr/confirm.json  {"token": ...} when the owner presses Apply; nothing is applied without it
+ *   qr/preview.pgm   camera snapshot from the scanner (shown instead of a live GL view)
  */
 #pragma once
 
@@ -18,6 +19,7 @@
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QElapsedTimer>
+#include <QFileInfo>
 #include <QHBoxLayout>
 #include <QImage>
 #include <QJsonArray>
@@ -28,7 +30,6 @@
 #include <QTimer>
 #include <QVBoxLayout>
 
-#include "selfdrive/ui/qt/widgets/cameraview.h"
 #include "selfdrive/ui/qt/widgets/input.h"
 #include "selfdrive/ui/sunnypilot/qt/diag_channel.h"
 
@@ -89,26 +90,28 @@ inline QString addDeviceLine() {
   return QString("sudo bash setup_relay.sh add-device \"%1\" %2").arg(key).arg(port);
 }
 
-// Driver camera over the whole field of view, mirrored so aiming the phone feels like a mirror.
-class CameraView : public CameraWidget {
+// Camera snapshot written by the scanner (qr/preview.pgm, mirrored, ~2 per second). A plain image on purpose:
+// a live QOpenGLWidget in this top-level dialog crashed the UI on Wayland some seconds after the dialog closed.
+class PreviewView : public QLabel {
 public:
-  explicit CameraView(QWidget *parent) : CameraWidget("camerad", VISION_STREAM_DRIVER, parent) {}
-
-protected:
-  mat4 calcFrameMatrix() override {
-    float xs = 1.0, ys = 1.0;
-    if (stream_width > 0 && stream_height > 0 && glHeight() > 0) {
-      const float widget_aspect = float(glWidth()) / glHeight(), frame_aspect = float(stream_width) / stream_height;
-      if (widget_aspect > frame_aspect) xs = frame_aspect / widget_aspect;
-      else ys = widget_aspect / frame_aspect;
-    }
-    return mat4{{
-      -xs, 0.0, 0.0, 0.0,
-      0.0,  ys, 0.0, 0.0,
-      0.0, 0.0, 1.0, 0.0,
-      0.0, 0.0, 0.0, 1.0,
-    }};
+  explicit PreviewView(QWidget *parent) : QLabel(parent) {
+    setAlignment(Qt::AlignCenter);
+    setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);  // a new picture never re-lays out the dialog
+    setStyleSheet("background-color: #111111; border-radius: 10px;");
   }
+  void refresh() {
+    const QFileInfo info(diag_channel::root() + "/qr/preview.pgm");
+    const QDateTime stamp = info.exists() ? info.lastModified() : QDateTime();
+    if (stamp == shown) return;
+    shown = stamp;
+    QImage image;
+    if (stamp.isValid() && info.size() < 2 * 1024 * 1024) image.load(info.filePath(), "PGM");
+    if (image.isNull()) { clear(); return; }
+    setPixmap(QPixmap::fromImage(image.scaled(size(), Qt::KeepAspectRatio, Qt::SmoothTransformation)));
+  }
+
+private:
+  QDateTime shown;
 };
 
 inline QLabel *label(const QString &style, QWidget *parent) {
@@ -126,7 +129,7 @@ public:
     layout->setContentsMargins(40, 40, 40, 40);
     layout->setSpacing(40);
 
-    camera = new CameraView(this);
+    camera = new PreviewView(this);
     layout->addWidget(camera, 1);
 
     // Fixed-width panel: long unbreakable text (the device key) must wrap, not squeeze the camera view.
@@ -170,7 +173,6 @@ public:
     QObject::connect(this, &QDialog::finished, this, [this]() {
       timer->stop();
       closeRequest();
-      camera->stopVipcThread();
     });
 
     openRequest();
@@ -188,6 +190,7 @@ public:
 
 private:
   void refresh() {
+    camera->refresh();
     if (heartbeat.elapsed() > 15000) {
       touchRequest();
       heartbeat.restart();
@@ -234,7 +237,7 @@ private:
     }
   }
 
-  CameraView *camera;
+  PreviewView *camera;
   QLabel *status, *details, *code;
   QPushButton *applyBtn, *closeBtn;
   QTimer *timer;

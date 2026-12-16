@@ -327,13 +327,30 @@ def test_run_loop_reads_frames_until_the_screen_closes(scan_root):
     qrscan.qrdecode.decode = original
   assert decoded == [(1208, 1928)] * 2
   assert json.loads(qrgate.state_path(scan_root).read_text())["state"] == "stopped"
-  assert not qrgate.pending_path(scan_root).exists()
+  assert not qrgate.pending_path(scan_root).exists() and not qrscan.preview_path(scan_root).exists()
+
+
+def test_preview_is_a_small_mirrored_pgm(scan_root):
+  scanner = qrscan.Scanner(scan_root, decode=lambda gray, lenses, time_budget: [])
+  frame = np.zeros((1208, 1928), np.uint8)
+  frame[:, :4] = 255  # left edge of the camera image
+  scanner.on_frame(frame)
+  data = qrscan.preview_path(scan_root).read_bytes()
+  header = b"P5\n482 302\n255\n"
+  assert data.startswith(header) and len(data) == len(header) + 482 * 302
+  image = np.frombuffer(data[len(header):], np.uint8).reshape(302, 482)
+  assert image[0, -1] == 255 and image[0, 0] == 0  # mirrored like a mirror
+  assert oct(qrscan.preview_path(scan_root).stat().st_mode & 0o777) == "0o600" or os.name != "posix"
 
 
 def test_process_config_runs_scanner_and_camera_only_for_the_qr_screen():
   text = (ROOT / "system/manager/process_config.py").read_text()
   assert 'PythonProcess("diag_qrscan", "sunnypilot.diag.qrscan", diag_qr_scan)' in text
-  assert 'params.get_bool("IsDriverViewEnabled") or diag_qr_scan(started)' in text
+  assert 'return driverview(started, params, CP) or diag_qr_scan(started)' in text
+  assert 'NativeProcess("camerad", "system/camerad", ["./camerad"], camera_on,' in text
+  assert '"selfdrive.modeld.dmonitoringmodeld", driverview,' in text  # no driver monitoring for the QR screen
+  ui = (ROOT / "selfdrive/ui/sunnypilot/qt/diag_qr.h").read_text()
+  assert "CameraWidget" not in ui and "preview.pgm" in ui  # no live GL view in the dialog (Wayland crash)
   assert "from openpilot.sunnypilot.diag.qrgate import QrScanGate" in text
   gate_source = (ROOT / "sunnypilot/diag/qrgate.py").read_text()
   assert "numpy" not in gate_source and "qrdecode" not in gate_source  # manager import stays light

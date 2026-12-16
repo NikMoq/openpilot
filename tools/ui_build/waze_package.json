@@ -1,14 +1,14 @@
 {
   "schema_version": 1,
-  "source_commit": "f9951d8a9b27b06958947959495176d18ef2473c",
-  "source_note": "UI rebuilt 2026-11-27 from a git-archive snapshot (LF) of the f9951d8 working tree with the QR setup screen (diag_qr.h: driver-camera QR import, device key QR) in the developer panel; toolchain pq35-cam-native-arm (/opt/sysroot, /cam-sdk/vendor).",
+  "source_commit": "d1dafe1c23aa91bf178748f68f60657db3a3d61e",
+  "source_note": "UI rebuilt 2026-12-16 from a git-archive snapshot (LF) of d1dafe1 with the QR screen showing a scanner snapshot (qr/preview.pgm) instead of a live GL camera view (Wayland crash after the dialog closed); toolchain pq35-cam-native-arm.",
   "architecture": "AArch64",
   "python_abi": "CPython 3.12",
   "qt_version": "5.12.8",
   "compiler": "clang version 10.0.0-4ubuntu1 ",
   "source_normalization": "LF",
   "artifacts": {
-    "selfdrive/ui/ui": "ac7ffb73fbbb3d3e2b742aa3b67e8d5514ac2525fcc1db747119015befcf619c",
+    "selfdrive/ui/ui": "0666791324fba90c4b672ee1ca469f14cafe299b5ea645418b9fd7b026385155",
     "common/params_pyx.so": "d7911b4c65cd04971179c07bc1edf19b0b4206bf58c14c66fc7e02a885feb351",
     "selfdrive/ui/translations/main_ru.qm": "c20892bd78e149a7b5fc296ec4edd3c88c41458ea2f285bac5740429e76ddbda"
   },
@@ -21,7 +21,7 @@
     "selfdrive/ui/sunnypilot/qt/offroad/settings/longitudinal/speed_limit/speed_limit_settings.h": "f1d05f9bfe69773788e0736b2c424b9e47859a71f32e1730eefe5b02eea743a2",
     "selfdrive/ui/translations/main_ru.ts": "6791da8bc8f849e641b8648739ec41146d4b9ca853a86abb25293eb63660183b",
     "selfdrive/ui/sunnypilot/qt/diag_channel.h": "df134bbcfb2b4845f361b0508eeacfa772270c3081cc3ee574c92514ed654e54",
-    "selfdrive/ui/sunnypilot/qt/diag_qr.h": "8a695c849b5595e907e78b579e91b37624e8647f35267863e0fe2faeedc5d4c2",
+    "selfdrive/ui/sunnypilot/qt/diag_qr.h": "cf936130945ab859076b4a16ce8db298510591e5104bc382fc1e8207475e5f4b",
     "selfdrive/ui/sunnypilot/qt/offroad/settings/developer_panel.cc": "a0aa13dcfde1e9b04f2b3b3d094a2a24b38170458e7beeda92530860c93fe6db",
     "selfdrive/ui/sunnypilot/qt/offroad/settings/developer_panel.h": "8ba352ab65ba51985437dbcdb27a13695fd78c38544a0e4cc01ea47e8eb45764",
     "selfdrive/ui/sunnypilot/qt/sidebar.cc": "5c9162481b4c233c4c8eedc0a89d8f9788b6d904aa89bd2b9d6f21e6fda900eb",

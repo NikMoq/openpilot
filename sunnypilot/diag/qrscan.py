@@ -10,6 +10,7 @@ Files under the diag root (0700):
   qr/request.json   UI → scanner: screen open (mtime is the heartbeat)
   qr/state.json     scanner → UI: starting / scanning / found / invalid / applied / error
   qr/confirm.json   UI → scanner: {"token": ...} apply the shown settings
+  qr/preview.pgm    scanner → UI: small mirrored camera snapshot (0600)
   private/qr_pending.bin  raw QR payload awaiting confirmation (0600)
 """
 from __future__ import annotations
@@ -29,6 +30,22 @@ from openpilot.sunnypilot.diag.session import audit
 
 FRAME_TIME_BUDGET_S = 2.0  # per frame; the next frame is a fresh chance anyway
 DEFAULT_REMOTE_PORT = 22001
+PREVIEW_STEP = 4  # 1928x1208 -> 482x302
+
+
+def preview_path(root: Path) -> Path:
+  return qr_dir(root) / "preview.pgm"
+
+
+def write_preview(root: Path, gray: np.ndarray) -> None:
+  """Small mirrored grayscale snapshot for the UI (a plain image instead of a live GL camera view,
+  which crashed the UI on Wayland when the dialog closed). No fsync: it is rewritten every frame."""
+  small = np.ascontiguousarray(gray[::PREVIEW_STEP, ::PREVIEW_STEP][:, ::-1])
+  path = preview_path(root)
+  temporary = path.with_name(".preview.tmp")
+  with open(os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb") as stream:
+    stream.write(b"P5\n%d %d\n255\n" % (small.shape[1], small.shape[0]) + small.tobytes())
+  os.replace(temporary, path)
 
 
 def gray_from_buf(buf) -> np.ndarray:
@@ -66,6 +83,7 @@ class Scanner:
   def on_frame(self, gray: np.ndarray) -> None:
     if self.done:
       return
+    write_preview(self.root, gray)
     self.frames += 1
     lens = qrdecode.driver_camera_lens(gray.shape[1], gray.shape[0])
     decode = self._decode or qrdecode.decode
@@ -169,6 +187,7 @@ def run(root: Path | None = None, *, client_factory=None, gate=None, sleep=time.
       sleep(0.05)
   finally:
     pending_path(root).unlink(missing_ok=True)
+    preview_path(root).unlink(missing_ok=True)
     if not scanner.done:
       scanner.write_state("stopped")
 
