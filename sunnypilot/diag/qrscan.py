@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 import os
 import secrets
+import threading
 import time
 from pathlib import Path
 
@@ -31,6 +32,7 @@ from openpilot.sunnypilot.diag.session import audit
 FRAME_TIME_BUDGET_S = 2.0  # per frame; the next frame is a fresh chance anyway
 DEFAULT_REMOTE_PORT = 22001
 PREVIEW_STEP = 4  # 1928x1208 -> 482x302
+PREVIEW_EVERY_S = 0.25  # smooth enough to aim the phone; decoding runs separately
 
 
 def preview_path(root: Path) -> Path:
@@ -42,6 +44,7 @@ def write_preview(root: Path, gray: np.ndarray) -> None:
   which crashed the UI on Wayland when the dialog closed). No fsync: it is rewritten every frame."""
   small = np.ascontiguousarray(gray[::PREVIEW_STEP, ::PREVIEW_STEP][:, ::-1])
   path = preview_path(root)
+  path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
   temporary = path.with_name(".preview.tmp")
   with open(os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb") as stream:
     stream.write(b"P5\n%d %d\n255\n" % (small.shape[1], small.shape[0]) + small.tobytes())
@@ -64,6 +67,7 @@ class Scanner:
     self.frames = 0
     self.state: dict = {}
     self.done = False
+    self.lock = threading.RLock()  # decode worker vs. confirm handling in the main loop
     ensure_dirs(root)
     qr_dir(root).mkdir(mode=0o700, exist_ok=True)
     for stale in (confirm_path(root), pending_path(root)):
@@ -83,15 +87,17 @@ class Scanner:
   def on_frame(self, gray: np.ndarray) -> None:
     if self.done:
       return
-    write_preview(self.root, gray)
-    self.frames += 1
     lens = qrdecode.driver_camera_lens(gray.shape[1], gray.shape[0])
     decode = self._decode or qrdecode.decode
     payloads = decode(gray, lenses=(lens, None) if lens else (None,), time_budget=FRAME_TIME_BUDGET_S)
-    for payload in payloads:
-      self.on_payload(payload)
-    if not payloads and self.state.get("state") in ("starting", "scanning"):
-      self.write_state("scanning")
+    with self.lock:
+      if self.done:
+        return
+      self.frames += 1
+      for payload in payloads:
+        self.on_payload(payload)
+      if not payloads and self.state.get("state") in ("starting", "scanning"):
+        self.write_state("scanning")
 
   def on_payload(self, payload: bytes) -> None:
     if payload == self.pending:
@@ -130,6 +136,10 @@ class Scanner:
                      add_device=diagctl.add_device_command(public, self._remote_port()))
 
   def check_confirm(self) -> None:
+    with self.lock:
+      self._check_confirm()
+
+  def _check_confirm(self) -> None:
     path = confirm_path(self.root)
     try:
       if path.stat().st_size > 1024:
@@ -160,10 +170,55 @@ class Scanner:
                      add_device=diagctl.add_device_command(public, port))
 
 
-def run(root: Path | None = None, *, client_factory=None, gate=None, sleep=time.sleep) -> None:
+class DecodeWorker:
+  """Decodes the newest frame in the background, so the preview keeps moving while a frame is decoded."""
+  def __init__(self, scanner: Scanner):
+    self.scanner = scanner
+    self._cv = threading.Condition()
+    self._frame = None
+    self._busy = self._stop = False
+    self.thread = threading.Thread(target=self._loop, name="qr-decode", daemon=True)
+    self.thread.start()
+
+  def idle(self) -> bool:
+    with self._cv:
+      return not self._busy and self._frame is None
+
+  def submit(self, gray: np.ndarray) -> None:
+    with self._cv:
+      self._frame = gray
+      self._cv.notify()
+
+  def _loop(self) -> None:
+    while True:
+      with self._cv:
+        while self._frame is None and not self._stop:
+          self._cv.wait()
+        if self._stop:
+          return
+        frame, self._frame, self._busy = self._frame, None, True
+      try:
+        self.scanner.on_frame(frame)
+      except Exception:
+        pass  # one bad frame must not stop scanning; the next frame is a fresh chance
+      finally:
+        with self._cv:
+          self._busy = False
+
+  def stop(self) -> None:
+    with self._cv:
+      self._stop = True
+      self._cv.notify()
+    self.thread.join(timeout=FRAME_TIME_BUDGET_S + 3)
+
+
+def run(root: Path | None = None, *, client_factory=None, gate=None, sleep=time.sleep, background: bool = True,
+        clock=time.monotonic) -> None:
   root = root or diag_root()
   gate = gate or QrScanGate(root)
   scanner = Scanner(root)
+  worker = DecodeWorker(scanner) if background else None
+  last_preview = -float("inf")
   if client_factory is None:
     from msgq.visionipc import VisionIpcClient, VisionStreamType
 
@@ -183,9 +238,23 @@ def run(root: Path | None = None, *, client_factory=None, gate=None, sleep=time.
       buf = client.recv(200)
       if buf is None:
         continue
-      scanner.on_frame(gray_from_buf(buf))
-      sleep(0.05)
+      now = clock()
+      preview_due = now - last_preview >= PREVIEW_EVERY_S
+      idle = worker is None or worker.idle()
+      if not (preview_due or idle):
+        continue  # nothing to do with this frame; recv paces the loop at the camera rate
+      gray = gray_from_buf(buf)
+      if preview_due:
+        write_preview(root, gray)
+        last_preview = now
+      if worker is None:
+        scanner.on_frame(gray)
+      elif idle:
+        worker.submit(gray)
+      sleep(0.02)
   finally:
+    if worker is not None:
+      worker.stop()
     pending_path(root).unlink(missing_ok=True)
     preview_path(root).unlink(missing_ok=True)
     if not scanner.done:

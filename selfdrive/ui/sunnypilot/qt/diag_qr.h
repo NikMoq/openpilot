@@ -31,6 +31,7 @@
 #include <QVBoxLayout>
 
 #include "selfdrive/ui/qt/widgets/input.h"
+#include "selfdrive/ui/ui.h"
 #include "selfdrive/ui/sunnypilot/qt/diag_channel.h"
 
 namespace diag_qr {
@@ -190,6 +191,9 @@ public:
 
 private:
   void refresh() {
+    // Offroad the UI closes Settings (and this dialog with it) after 30 s without a touch;
+    // aiming a phone at the camera is not a touch.
+    device()->resetInteractiveTimeout();
     camera->refresh();
     if (heartbeat.elapsed() > 15000) {
       touchRequest();

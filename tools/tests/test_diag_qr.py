@@ -322,7 +322,7 @@ def test_run_loop_reads_frames_until_the_screen_closes(scan_root):
   original = qrscan.qrdecode.decode
   try:
     qrscan.qrdecode.decode = lambda gray, **kw: decoded.append(gray.shape) or [payload]
-    qrscan.run(scan_root, client_factory=Client, gate=gate, sleep=lambda s: None)
+    qrscan.run(scan_root, client_factory=Client, gate=gate, sleep=lambda s: None, background=False)
   finally:
     qrscan.qrdecode.decode = original
   assert decoded == [(1208, 1928)] * 2
@@ -331,16 +331,60 @@ def test_run_loop_reads_frames_until_the_screen_closes(scan_root):
 
 
 def test_preview_is_a_small_mirrored_pgm(scan_root):
-  scanner = qrscan.Scanner(scan_root, decode=lambda gray, lenses, time_budget: [])
   frame = np.zeros((1208, 1928), np.uint8)
   frame[:, :4] = 255  # left edge of the camera image
-  scanner.on_frame(frame)
+  qrscan.write_preview(scan_root, frame)
   data = qrscan.preview_path(scan_root).read_bytes()
   header = b"P5\n482 302\n255\n"
   assert data.startswith(header) and len(data) == len(header) + 482 * 302
   image = np.frombuffer(data[len(header):], np.uint8).reshape(302, 482)
   assert image[0, -1] == 255 and image[0, 0] == 0  # mirrored like a mirror
   assert oct(qrscan.preview_path(scan_root).stat().st_mode & 0o777) == "0o600" or os.name != "posix"
+
+
+def test_background_decoding_keeps_the_preview_moving(scan_root):
+  import threading
+  payload = qrformat.encode(export())
+  release, calls = threading.Event(), []
+
+  def slow_decode(gray, **kw):
+    calls.append(1)
+    release.wait(5)  # a frame that takes long to decode
+    return [payload]
+
+  class Buf:
+    width, height, stride = 1928, 1208, 2048
+    data = np.zeros(2048 * 1208 * 3 // 2, np.uint8)
+
+  class Client:
+    def is_connected(self):
+      return True
+
+    def recv(self, timeout):
+      return Buf()
+
+  clock, previews = [0.0], []
+  original_write = qrscan.write_preview
+  qrscan.write_preview = lambda root, gray: previews.append(clock[0]) or original_write(root, gray)
+  steps = [0]
+
+  def gate():
+    steps[0] += 1
+    clock[0] += 0.3
+    if steps[0] == 6:
+      release.set()  # decoding finishes while the preview kept updating
+    return steps[0] < 40
+
+  original = qrscan.qrdecode.decode
+  try:
+    qrscan.qrdecode.decode = slow_decode
+    qrscan.run(scan_root, client_factory=Client, gate=gate, sleep=lambda s: time.sleep(0.005), clock=lambda: clock[0])
+  finally:
+    qrscan.qrdecode.decode = original
+    qrscan.write_preview = original_write
+  assert len(previews) >= 5 and sum(1 for p in previews if p < 1.8) >= 5  # ~every frame while frame 1 was decoding
+  assert calls and qrscan.preview_path(scan_root).exists() is False
+  assert '"qr_scanned"' in (scan_root / "audit.jsonl").read_text()
 
 
 def test_process_config_runs_scanner_and_camera_only_for_the_qr_screen():
