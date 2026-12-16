@@ -19,6 +19,7 @@ class SidebarSP : public Sidebar {
   Q_OBJECT
   Q_PROPERTY(ItemStatus sunnylinkStatus MEMBER sunnylink_status NOTIFY valueChanged);
   Q_PROPERTY(ItemStatus serverStatus MEMBER server_status NOTIFY valueChanged);
+  Q_PROPERTY(ItemStatus vpnStatus MEMBER vpn_status NOTIFY valueChanged);
   Q_PROPERTY(bool sunnylinkEnabled MEMBER sunnylink_enabled NOTIFY valueChanged);
   Q_PROPERTY(QString sidebarTemp MEMBER sidebar_temp_str NOTIFY valueChanged);
 
@@ -40,6 +41,7 @@ private:
   uint64_t temperature_mode_read_time = 0;
   uint64_t diag_read_time = 0;
   bool diag_configured = false;
+  bool vpn_configured = false;
   bool sunnylink_enabled = false;
 
 protected:
@@ -48,4 +50,5 @@ protected:
 
   ItemStatus sunnylink_status;
   ItemStatus server_status;
+  ItemStatus vpn_status;
 };

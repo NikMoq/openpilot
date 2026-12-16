@@ -28,8 +28,9 @@ from pathlib import Path
 
 from openpilot.sunnypilot.diag import bundle as diag_bundle
 from openpilot.sunnypilot.diag import devops, qrformat, subscription
-from openpilot.sunnypilot.diag.config import (EXAMPLE_CONFIG, ConfigError, DiagConfig, RelayServer, atomic_write, config_to_payload,
-                                              diag_root, ensure_dirs, load_config, parse_config, private_dir)
+from openpilot.sunnypilot.diag.config import (EGRESS_ROUTES, EXAMPLE_CONFIG, ROUTE_MODES, ConfigError, DiagConfig, RelayServer,
+                                              atomic_write, config_to_payload, diag_root, ensure_dirs, load_config, parse_config,
+                                              private_dir)
 from openpilot.sunnypilot.diag.protocols import SUBSCRIPTION
 from openpilot.sunnypilot.diag.session import audit, disable, enable, session_remaining_s
 from openpilot.sunnypilot.diag.transport import device_key, generate_device_key
@@ -114,29 +115,84 @@ def relays_from_import(blob: str, remote_port: int) -> list[RelayServer]:
   return relays
 
 
-def route(args, root: Path) -> int:
-  try:
-    config = load_config(root)
-  except ConfigError as error:
-    print(f"Ошибка конфигурации: {error}")
-    return 1
+def set_route(root: Path, target: str | None, mode: str, relay: str | None = None, source: str = "cli") -> tuple[str, dict]:
+  """Write the download route of one destination (updates / osm). ConfigError leaves config.json untouched.
+
+  The bridge uses the first relay with a transport (the ladder's first choice, e.g. the VPN route).
+  """
+  config = load_config(root)
   egress = config.egress
-  relay = args.relay or (egress.relay if egress else next((s.name for s in config.servers if s.transport), None))
+  relay = relay or (egress.relay if egress else next((s.name for s in config.servers if s.transport), None))
   if relay is None:
-    print("Нет сервера с транспортом для моста: добавьте его через setup --import")
-    return 1
+    raise ConfigError("нет сервера с транспортом для моста: добавьте его через setup --import")
   routes = dict(egress.routes) if egress else {}
-  if args.target:
-    routes[args.target] = args.mode
+  if target:
+    routes[target] = mode
   payload = config_to_payload(config)
   payload["egress"] = {"relay": relay, "routes": routes, "socks_port": egress.socks_port if egress else 1088}
+  parse_config(payload)
+  atomic_write(root / "config.json", (json.dumps(payload, indent=2) + "\n").encode())
+  audit("route_config", root=root, relay=relay, source=source, **{f"route_{k}": v for k, v in routes.items()})
+  return relay, routes
+
+
+ROUTE_REQUEST = "route_request.json"  # written by the device screen (developer panel), applied by diagd
+
+
+def _bridge_relay(root: Path, via: str | None) -> str | None:
+  """Relay for the download bridge: "vpn" = the VPN route, "server" = our own server's first transport."""
+  if via not in ("vpn", "server"):
+    return None
+  servers = load_config(root).servers
+  is_vpn = lambda s: bool(s.transport and s.transport["protocol"] == SUBSCRIPTION)  # noqa: E731
+  pick = next((s for s in servers if s.transport and is_vpn(s) == (via == "vpn")), None)
+  if pick is None:
+    raise ConfigError("нет маршрута " + ("через VPN" if via == "vpn" else "через сервер"))
+  return pick.name
+
+
+def apply_route_request(root: Path) -> str | None:
+  """Apply and remove a choice made on the device screen: "route" (config.json changed), "vpn" (subscription
+  settings changed) or None.
+
+    {"target": "updates"|"osm", "mode": "direct"|"bridge"|"auto", "via": "vpn"|"server"|""}
+    {"target": "vpn", "refresh_h": 1|3|6|12|24} or {"target": "vpn", "refresh_now": true}
+  """
+  path = root / ROUTE_REQUEST
   try:
-    parse_config(payload)
+    if path.stat().st_size > 1024:
+      raise ValueError
+    request = json.loads(path.read_text(encoding="utf-8"))
+  except FileNotFoundError:
+    return None
+  except (OSError, ValueError):
+    path.unlink(missing_ok=True)
+    return None
+  path.unlink(missing_ok=True)
+  if not isinstance(request, dict):
+    return None
+  target, mode = request.get("target"), request.get("mode")
+  if target == "vpn":
+    hours = request.get("refresh_h")
+    subscription.set_refresh(private_dir(root), hours if type(hours) is int else None, request.get("refresh_now") is True)
+    audit("vpn_settings", root=root, source="ui", refresh_h=hours, refresh_now=request.get("refresh_now") is True)
+    return "vpn"
+  if target not in EGRESS_ROUTES or mode not in ROUTE_MODES:
+    return None
+  try:
+    set_route(root, target, mode, relay=_bridge_relay(root, request.get("via")), source="ui")
+  except ConfigError as error:
+    audit("route_failed", root=root, target=target, error=str(error)[:80])
+    return None
+  return "route"
+
+
+def route(args, root: Path) -> int:
+  try:
+    relay, routes = set_route(root, args.target, args.mode, args.relay)
   except ConfigError as error:
     print(f"Ошибка: {error}")
     return 1
-  atomic_write(root / "config.json", (json.dumps(payload, indent=2) + "\n").encode())
-  audit("route_config", root=root, relay=relay, **{f"route_{k}": v for k, v in routes.items()})
   print(f"Мост: {relay}; маршруты: " + (", ".join(f"{k}={v}" for k, v in sorted(routes.items())) or "все напрямую"))
   return 0
 

@@ -61,12 +61,11 @@ DeveloperPanelSP::DeveloperPanelSP(SettingsWindow *parent) : DeveloperPanel(pare
   });
   addItem(errorLogBtn);
 
-  // Remote diagnostics: owner SSH access through the owner's relay server and the
-  // download bridge. Set up once with diagctl (docs/REMOTE_DIAG.md); this panel
-  // only shows the state and starts/stops a time-limited session.
+  // Remote access: owner SSH access through the owner's relay server (optionally through a VPN
+  // subscription) and downloads through it. Set up with the two QR codes below.
   diagAccessBtn = new ButtonControlSP(tr("Remote access"), tr("ENABLE"),
-    tr("SSH access to this device through your own relay server, resistant to DPI and blocking. "
-       "Set it up once with diagctl setup (docs/REMOTE_DIAG.md). The channel turns itself off when the selected time ends."));
+    tr("Access to this device from your computer through your own server. Set it up with the server QR code below; "
+       "a VPN QR code adds a way around operator whitelists. When it is not always on, it turns itself off after the selected time."));
   connect(diagAccessBtn, &ButtonControlSP::clicked, [=]() {
     if (diag_channel::sessionRemaining() > 0) {
       if (ConfirmationDialog::confirm(tr("Turn off remote access now?"), tr("Turn Off"), this)) {
@@ -85,26 +84,55 @@ DeveloperPanelSP::DeveloperPanelSP(SettingsWindow *parent) : DeveloperPanel(pare
   addItem(diagAccessBtn);
 
   diagServerLabel = new LabelControlSP(tr("Relay server"), "",
-    tr("Transports are tried in order: VLESS Reality, Hysteria2, XHTTP, gRPC, WebSocket, Shadowsocks-2022, CDN, plain SSH."));
+    tr("How the device reaches your server right now. It picks the way by itself: through the VPN first, "
+       "then directly (Reality, Hysteria2, XHTTP, gRPC, WebSocket, Shadowsocks, plain SSH)."));
   addItem(diagServerLabel);
 
-  diagUpdatesLabel = new LabelControlSP(tr("Updates (GitHub)"), "",
-    tr("In restricted regions updates can be downloaded through the relay: diagctl route updates direct|bridge|auto."));
-  addItem(diagUpdatesLabel);
+  diagVpnBtn = new ButtonControlSP(tr("VPN"), tr("SETTINGS"),
+    tr("Servers of your VPN subscription. The device checks them by itself and uses the fastest one that works. "
+       "The list is downloaded again from the VPN service every few hours; nothing runs while there is no internet."));
+  connect(diagVpnBtn, &ButtonControlSP::clicked, [=]() {
+    const QList<int> hours{1, 3, 6, 12, 24};
+    QStringList options;
+    for (int h : hours) options << tr("Update the server list every %1 h").arg(h);
+    options << tr("Update the server list now");
+    const QString current = tr("Update the server list every %1 h").arg(diag_channel::read().vpn_refresh_h);
+    const QString choice = MultiOptionDialog::getSelection(tr("VPN servers"), options, current, this);
+    const int index = options.indexOf(choice);
+    if (index >= 0 && index < hours.size()) diag_channel::requestVpn(hours.at(index), false);
+    else if (index == hours.size()) diag_channel::requestVpn(0, true);
+    refreshDiag();
+  });
+  addItem(diagVpnBtn);
 
-  diagOsmLabel = new LabelControlSP(tr("OSM maps"), "",
-    tr("In restricted regions OSM maps can be downloaded through the relay: diagctl route osm direct|bridge|auto."));
-  addItem(diagOsmLabel);
-
-  // Relay settings from a QR code shown to the driver camera; applied only after confirmation.
-  diagQrBtn = new ButtonControlSP(tr("Set up by QR"), tr("SCAN"),
-    tr("Show the QR code printed by setup_relay.sh export --qr to the driver camera. The settings are applied only after you confirm them. "
+  // Both kinds of QR code go to the same scanner; the buttons only tell which code to show.
+  diagQrBtn = new ButtonControlSP(tr("Server QR code"), tr("SCAN"),
+    tr("Show the QR code of your server to the driver camera. The settings are applied only after you confirm them. "
        "Available while the car is off."));
   connect(diagQrBtn, &ButtonControlSP::clicked, [=]() {
-    diag_qr::ScanDialog::run(this);
+    diag_qr::ScanDialog::run(this, false);
     refreshDiag();
   });
   addItem(diagQrBtn);
+
+  diagVpnQrBtn = new ButtonControlSP(tr("VPN QR code"), tr("SCAN"),
+    tr("Show the QR code of your VPN subscription (the one the VPN service shows for its apps) to the driver camera. "
+       "Available while the car is off."));
+  connect(diagVpnQrBtn, &ButtonControlSP::clicked, [=]() {
+    diag_qr::ScanDialog::run(this, true);
+    refreshDiag();
+  });
+  addItem(diagVpnQrBtn);
+
+  diagUpdatesBtn = new ButtonControlSP(tr("Updates (GitHub)"), tr("CHANGE"),
+    tr("How updates are downloaded: directly, through the VPN, through your server, or automatically (through them when they work, otherwise directly)."));
+  connect(diagUpdatesBtn, &ButtonControlSP::clicked, [=]() { chooseRoute("updates", tr("Updates (GitHub)")); });
+  addItem(diagUpdatesBtn);
+
+  diagOsmBtn = new ButtonControlSP(tr("OSM maps"), tr("CHANGE"),
+    tr("How OSM maps are downloaded: directly, through the VPN, through your server, or automatically."));
+  connect(diagOsmBtn, &ButtonControlSP::clicked, [=]() { chooseRoute("osm", tr("OSM maps")); });
+  addItem(diagOsmBtn);
 
   diagKeyBtn = new ButtonControlSP(tr("Device key"), tr("SHOW"),
     tr("Shows the setup_relay.sh add-device command with this device's key as a QR code for your phone."));
@@ -118,6 +146,25 @@ DeveloperPanelSP::DeveloperPanelSP(SettingsWindow *parent) : DeveloperPanel(pare
   QObject::connect(uiState(), &UIState::offroadTransition, this, &DeveloperPanelSP::updateToggles);
 }
 
+void DeveloperPanelSP::chooseRoute(const QString &target, const QString &title) {
+  const diag_channel::Status s = diag_channel::read();
+  QStringList options{tr("Direct")};
+  if (s.vpn) options << tr("Through VPN");
+  if (s.own_transport) options << tr("Through server");
+  if (s.vpn || s.own_transport) options << tr("Auto");
+  const QString mode = target == "updates" ? s.mode_updates : s.mode_osm;
+  QString current = tr("Direct");
+  if (mode == "auto") current = tr("Auto");
+  else if (mode == "bridge") current = s.bridge_vpn ? tr("Through VPN") : tr("Through server");
+  const QString choice = MultiOptionDialog::getSelection(title, options, current, this);
+  if (choice.isEmpty() || choice == current) return;
+  if (choice == tr("Direct")) diag_channel::requestRoute(target, "direct", "");
+  else if (choice == tr("Through VPN")) diag_channel::requestRoute(target, "bridge", "vpn");
+  else if (choice == tr("Through server")) diag_channel::requestRoute(target, "bridge", "server");
+  else diag_channel::requestRoute(target, "auto", s.vpn ? "vpn" : "server");
+  refreshDiag();
+}
+
 void DeveloperPanelSP::refreshDiag() {
   if (!isVisible()) return;
   const diag_channel::Status s = diag_channel::read();
@@ -127,6 +174,7 @@ void DeveloperPanelSP::refreshDiag() {
     if (s.state == "waiting") return tr("retrying");
     if (s.state == "no_device_key") return tr("no device key");
     if (s.state == "config_error") return tr("configuration error");
+    if (s.state == "no_network") return tr("no internet");
     return tr("off");
   };
   // Always pass a colour: setValue keeps the previous one otherwise.
@@ -154,20 +202,57 @@ void DeveloperPanelSP::refreshDiag() {
     diagAccessBtn->setValue(tr("off"), neutral);
   }
 
-  QString server = s.configured ? tr("routes: %1").arg(s.relays) : tr("not set up");
-  if (!s.transport.isEmpty() && s.state == "connected") server += " · " + s.transport;
-  diagServerLabel->setText(server);
-
-  // Effective route per destination; colour shows whether the bridge actually works.
-  auto showRoute = [&](LabelControlSP *label, const QString &route) {
-    if (route == "bridge" && s.bridge == "up") label->setValue(tr("via bridge"), green);
-    else if (route == "bridge") label->setValue(tr("bridge down"), amber);
-    else label->setValue(tr("direct"), neutral);
+  auto transportName = [&](const QString &t) -> QString {
+    if (t == "vpn-subscription") return tr("through VPN");
+    if (t == "vless-reality") return "Reality";
+    if (t == "hysteria2") return "Hysteria2";
+    if (t == "vless-xhttp") return "XHTTP";
+    if (t == "vless-grpc") return "gRPC";
+    if (t == "vless-ws") return "WebSocket";
+    if (t == "shadowsocks") return "Shadowsocks";
+    return "SSH";
   };
-  showRoute(diagUpdatesLabel, s.route_updates);
-  showRoute(diagOsmLabel, s.route_osm);
+  if (!s.configured) {
+    diagServerLabel->setText(tr("not set up"));
+  } else if (s.state == "connected") {
+    diagServerLabel->setText(tr("connected") + " · " + transportName(s.transport) +
+                             (s.via_vpn && !s.vpn_country.isEmpty() ? " " + s.vpn_country : ""));
+  } else {
+    diagServerLabel->setText(stateText());
+  }
+
+  diagVpnBtn->setEnabled(s.vpn);
+  if (!s.vpn) {
+    diagVpnBtn->setValue(tr("not set"), neutral);
+  } else if (s.state == "no_network") {
+    diagVpnBtn->setValue(tr("no internet"), neutral);
+  } else if (s.vpn_kept > 0) {
+    QString text = tr("%1 servers, %2 selected").arg(s.vpn_servers).arg(s.vpn_kept);
+    if (s.via_vpn) text += " · " + tr("in use") + (s.vpn_country.isEmpty() ? "" : " " + s.vpn_country);
+    diagVpnBtn->setValue(text, s.via_vpn ? green : neutral);
+  } else if (!s.vpn_error.isEmpty() && s.vpn_error != "no_subscription") {
+    diagVpnBtn->setValue(tr("error: %1").arg(s.vpn_error), amber);
+  } else {
+    diagVpnBtn->setValue(s.running ? tr("checking servers") : tr("waiting for the channel"), amber);
+  }
+
+  // Configured choice plus whether the bridge actually works right now.
+  auto showRoute = [&](ButtonControlSP *button, const QString &mode, const QString &effective) {
+    const QString through = s.bridge_vpn ? tr("through VPN") : tr("through server");
+    if (mode == "bridge") {
+      button->setValue(through + (s.bridge == "up" ? "" : " · " + tr("unavailable")), s.bridge == "up" ? green : amber);
+    } else if (mode == "auto") {
+      button->setValue(tr("auto") + " · " + (effective == "bridge" ? through : tr("direct")), effective == "bridge" ? green : neutral);
+    } else {
+      button->setValue(tr("direct"), neutral);
+    }
+    button->setEnabled(s.configured);
+  };
+  showRoute(diagUpdatesBtn, s.mode_updates, s.route_updates);
+  showRoute(diagOsmBtn, s.mode_osm, s.route_osm);
 
   diagQrBtn->setEnabled(!uiState()->scene.started);
+  diagVpnQrBtn->setEnabled(!uiState()->scene.started);
   const bool has_key = !diag_qr::addDeviceLine().isEmpty();
   diagKeyBtn->setEnabled(has_key);
   diagKeyBtn->setValue(has_key ? "" : tr("no device key"), neutral);

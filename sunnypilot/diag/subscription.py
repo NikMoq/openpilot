@@ -339,26 +339,89 @@ def candidates(state: dict) -> list[dict]:
   return chosen[:RANK_KEEP]
 
 
+API_PORT_OFFSET = 1000  # Xray API (balancer info) on 127.0.0.1:<socks port + offset>
+
+
 def xray_config(nodes: list[dict], socks_port: int) -> dict:
   if not nodes:
     raise OSError("VPN subscription has no usable servers yet")
   outbounds = [{**node["outbound"], "tag": f"{TAG_PREFIX}{i}"} for i, node in enumerate(nodes)]
   return {
     "log": {"loglevel": "warning"},
+    # Only to ask which server the balancer picked (`xray api bi`); loopback only.
+    "api": {"tag": "api", "services": ["RoutingService"]},
     "inbounds": [{"tag": "socks", "listen": "127.0.0.1", "port": socks_port, "protocol": "socks",
-                  "settings": {"auth": "noauth", "udp": False}}],
+                  "settings": {"auth": "noauth", "udp": False}},
+                 {"tag": "api", "listen": "127.0.0.1", "port": socks_port + API_PORT_OFFSET, "protocol": "dokodemo-door",
+                  "settings": {"address": "127.0.0.1"}}],
     "outbounds": outbounds,
     # Real traffic test, one server at a time: an HTTPS request through each, every PROBE_INTERVAL.
     "observatory": {"subjectSelector": [TAG_PREFIX], "probeUrl": PROBE_URL, "probeInterval": PROBE_INTERVAL,
                     "enableConcurrency": False},
     "routing": {"balancers": [{"tag": "vpn", "selector": [TAG_PREFIX], "strategy": {"type": "leastPing"},
                                "fallbackTag": f"{TAG_PREFIX}0"}],
-                "rules": [{"type": "field", "inboundTag": ["socks"], "balancerTag": "vpn"}]},
+                "rules": [{"type": "field", "inboundTag": ["api"], "outboundTag": "api"},
+                          {"type": "field", "inboundTag": ["socks"], "balancerTag": "vpn"}]},
   }
 
 
 def helper_config(private: Path, socks_port: int) -> dict:
   return xray_config(candidates(load_state(private)), socks_port)
+
+
+_FLAG = re.compile("[\U0001F1E6-\U0001F1FF]{2}")
+_CODE = re.compile(r"(?<![A-Za-z])([A-Z]{2})(?![A-Za-z])")
+
+
+def country_of(name: str) -> str:
+  """Two-letter country from a server name: a flag emoji ("🇳🇱 ...") or a standalone code ("NL-2")."""
+  flag = _FLAG.search(name or "")
+  if flag:
+    return "".join(chr(ord(ch) - 0x1F1E6 + ord("A")) for ch in flag.group())
+  code = _CODE.search(name or "")
+  return code.group(1) if code else ""
+
+
+def selected_index(output: str) -> int | None:
+  """Index of the server under "Selects:" in `xray api bi` output ("    1   vpn-2")."""
+  lines = output.splitlines()
+  for i, line in enumerate(lines):
+    if line.strip().startswith("- Selects:"):
+      for row in lines[i + 1:i + 2]:
+        match = re.search(rf"{TAG_PREFIX}(\d+)", row)
+        return int(match.group(1)) if match else None
+  return None
+
+
+def current_country(private: Path, socks_port: int, *, run=subprocess.run, binary: Path | None = None) -> str:
+  """Country of the server the running helper uses right now ("" when unknown)."""
+  binary = binary or bin_dir() / "xray"
+  if not binary.is_file():
+    return ""
+  try:
+    result = run([str(binary), "api", "bi", f"--server=127.0.0.1:{socks_port + API_PORT_OFFSET}", "-t", "2", "vpn"],
+                 stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=5, preexec_fn=_background_priority)
+  except (OSError, subprocess.SubprocessError):
+    return ""
+  index = selected_index(result.stdout) if result.returncode == 0 else None
+  nodes = candidates(load_state(private))
+  return country_of(nodes[index]["name"]) if index is not None and index < len(nodes) else ""
+
+
+REFRESH_HOURS = (1, 3, 6, 12, 24)
+
+
+def set_refresh(private: Path, hours: int | None = None, now: bool = False) -> dict:
+  """Owner settings from the screen: how often to re-download the subscription, or right now."""
+  state = load_state(private)
+  if not state.get("url"):
+    return state
+  if hours in REFRESH_HOURS:
+    state["refresh_s"] = hours * 3600
+  if now:
+    state["fetched_at"] = 0
+  save_state(private, state)
+  return state
 
 
 # ---------------------------------------------------------------- fetch and ranking (refresher thread)
@@ -493,12 +556,17 @@ class Refresher:
       self._seen_url, self._next_try = state.get("url"), 0.
     if not state.get("url") or now < self._next_try:
       return None
-    if not state.get("links") or now - float(state.get("fetched_at", 0)) >= FETCH_EVERY_S:
+    fetch_every = float(state.get("refresh_s") or FETCH_EVERY_S)  # owner choice on the screen (1..24 h)
+    if not state.get("links") or now - float(state.get("fetched_at", 0)) >= fetch_every:
       return "fetch"
     # Failing tunnel: the kept servers may all be dead (e.g. whitelists just switched on) -> re-rank early.
-    if now - float(state.get("ranked_at", 0)) >= (RETRY_S if struggling else RANK_EVERY_S):
+    if now - float(state.get("ranked_at", 0)) >= (RETRY_S if struggling else min(RANK_EVERY_S, fetch_every)):
       return "rank"
     return None
+
+  def poke(self) -> None:
+    """Check on the next step, without the back-off (the owner asked for a refresh)."""
+    self._next_try = self._next_check = 0.
 
   def busy(self) -> bool:
     return self._thread is not None and self._thread.is_alive()

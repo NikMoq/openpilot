@@ -2148,6 +2148,9 @@ Reboot Required.</source>
     <message><source>SERVER</source><translation>СЕРВЕР</translation></message>
     <message><source>OFF</source><translation>ВЫКЛ.</translation></message>
     <message><source>SEARCH</source><translation>ПОИСК</translation></message>
+    <message><source>NO NETWORK</source><translation>НЕТ СЕТИ</translation></message>
+    <message><source>READY</source><translation>ГОТОВ</translation></message>
+    <message><source>VPN</source><translation>VPN</translation></message>
 </context>
 <context>
     <name>SlcSettings</name>
@@ -3798,6 +3801,36 @@ This only toggles the visibility of the controls; it does not toggle the actual 
     <message><source>Device key</source><translation>Ключ устройства</translation></message>
     <message><source>SHOW</source><translation>ПОКАЗАТЬ</translation></message>
     <message><source>Shows the setup_relay.sh add-device command with this device's key as a QR code for your phone.</source><translation>Показывает команду setup_relay.sh add-device с ключом этого устройства в виде QR-кода для телефона.</translation></message>
+    <message><source>Access to this device from your computer through your own server. Set it up with the server QR code below; a VPN QR code adds a way around operator whitelists. When it is not always on, it turns itself off after the selected time.</source><translation>Доступ к устройству с вашего компьютера через ваш собственный сервер. Настраивается QR-кодом сервера ниже; QR-код VPN добавляет обход белых списков оператора. Если доступ не постоянный, он выключится сам по истечении выбранного времени.</translation></message>
+    <message><source>How the device reaches your server right now. It picks the way by itself: through the VPN first, then directly (Reality, Hysteria2, XHTTP, gRPC, WebSocket, Shadowsocks, plain SSH).</source><translation>Как устройство сейчас связано с сервером. Способ выбирается сам: сначала через VPN, затем напрямую (Reality, Hysteria2, XHTTP, gRPC, WebSocket, Shadowsocks, обычный SSH).</translation></message>
+    <message><source>VPN</source><translation>VPN</translation></message>
+    <message><source>SETTINGS</source><translation>НАСТРОИТЬ</translation></message>
+    <message><source>Servers of your VPN subscription. The device checks them by itself and uses the fastest one that works. The list is downloaded again from the VPN service every few hours; nothing runs while there is no internet.</source><translation>Серверы вашей VPN-подписки. Устройство само проверяет их и использует самый быстрый рабочий. Список заново загружается у VPN-сервиса раз в несколько часов; без интернета ничего не работает.</translation></message>
+    <message><source>Update the server list every %1 h</source><translation>Обновлять список серверов раз в %1 ч</translation></message>
+    <message><source>Update the server list now</source><translation>Обновить список серверов сейчас</translation></message>
+    <message><source>VPN servers</source><translation>Серверы VPN</translation></message>
+    <message><source>Server QR code</source><translation>QR-код сервера</translation></message>
+    <message><source>Show the QR code of your server to the driver camera. The settings are applied only after you confirm them. Available while the car is off.</source><translation>Покажите камере салона QR-код вашего сервера. Настройки применяются только после вашего подтверждения. Доступно, пока машина заглушена.</translation></message>
+    <message><source>VPN QR code</source><translation>QR-код VPN</translation></message>
+    <message><source>Show the QR code of your VPN subscription (the one the VPN service shows for its apps) to the driver camera. Available while the car is off.</source><translation>Покажите камере салона QR-код вашей VPN-подписки (тот, что VPN-сервис показывает для своих приложений). Доступно, пока машина заглушена.</translation></message>
+    <message><source>CHANGE</source><translation>ИЗМЕНИТЬ</translation></message>
+    <message><source>How updates are downloaded: directly, through the VPN, through your server, or automatically (through them when they work, otherwise directly).</source><translation>Как загружаются обновления: напрямую, через VPN, через ваш сервер или автоматически (через них, когда они работают, иначе напрямую).</translation></message>
+    <message><source>How OSM maps are downloaded: directly, through the VPN, through your server, or automatically.</source><translation>Как загружаются карты OSM: напрямую, через VPN, через ваш сервер или автоматически.</translation></message>
+    <message><source>Direct</source><translation>Напрямую</translation></message>
+    <message><source>Through VPN</source><translation>Через VPN</translation></message>
+    <message><source>Through server</source><translation>Через сервер</translation></message>
+    <message><source>Auto</source><translation>Авто</translation></message>
+    <message><source>no internet</source><translation>нет интернета</translation></message>
+    <message><source>through VPN</source><translation>через VPN</translation></message>
+    <message><source>not set</source><translation>не задан</translation></message>
+    <message><source>%1 servers, %2 selected</source><translation>серверов: %1, отобрано: %2</translation></message>
+    <message><source>in use</source><translation>используется</translation></message>
+    <message><source>error: %1</source><translation>ошибка: %1</translation></message>
+    <message><source>checking servers</source><translation>проверка серверов</translation></message>
+    <message><source>waiting for the channel</source><translation>ждёт канала</translation></message>
+    <message><source>through server</source><translation>через сервер</translation></message>
+    <message><source>unavailable</source><translation>недоступно</translation></message>
+    <message><source>auto</source><translation>авто</translation></message>
 </context>
 
 <context>
@@ -3821,6 +3854,12 @@ This only toggles the visibility of the controls; it does not toggle the actual 
     <message><source>Starting the camera…</source><translation>Запуск камеры…</translation></message>
     <message><source>Device key</source><translation>Ключ устройства</translation></message>
     <message><source>Scan with your phone and run on the relay server. The key only allows holding the tunnel to one port.</source><translation>Отсканируйте телефоном и выполните на сервере. Ключ позволяет только держать туннель на одном порту.</translation></message>
+    <message><source>VPN QR code</source><translation>QR-код VPN</translation></message>
+    <message><source>Server QR code</source><translation>QR-код сервера</translation></message>
+    <message><source>VPN subscription found (%1)</source><translation>Найдена VPN-подписка (%1)</translation></message>
+    <message><source>The device will pick the fastest working VPN server by itself. Apply?</source><translation>Устройство само выберет самый быстрый рабочий сервер VPN. Применить?</translation></message>
+    <message><source>Show the QR code of your VPN subscription to the driver camera.</source><translation>Покажите камере салона QR-код вашей VPN-подписки.</translation></message>
+    <message><source>Show the QR code of your server to the driver camera.</source><translation>Покажите камере салона QR-код вашего сервера.</translation></message>
 </context>
 
 <context>

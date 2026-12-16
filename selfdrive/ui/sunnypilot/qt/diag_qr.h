@@ -31,7 +31,11 @@
 #include <QVBoxLayout>
 
 #include "selfdrive/ui/qt/widgets/input.h"
+#ifdef SUNNYPILOT
+#include "selfdrive/ui/sunnypilot/ui.h"  // device() is DeviceSP there
+#else
 #include "selfdrive/ui/ui.h"
+#endif
 #include "selfdrive/ui/sunnypilot/qt/diag_channel.h"
 
 namespace diag_qr {
@@ -125,7 +129,7 @@ inline QLabel *label(const QString &style, QWidget *parent) {
 
 class ScanDialog : public DialogBase {
 public:
-  explicit ScanDialog(QWidget *parent) : DialogBase(parent) {
+  explicit ScanDialog(QWidget *parent, bool vpn) : DialogBase(parent), vpn(vpn) {
     QHBoxLayout *layout = new QHBoxLayout(this);
     layout->setContentsMargins(40, 40, 40, 40);
     layout->setSpacing(40);
@@ -140,7 +144,7 @@ public:
     panel->setContentsMargins(0, 0, 0, 0);
     panel->setSpacing(24);
     QLabel *title = label("font-size: 64px; font-weight: bold;", this);
-    title->setText(qrTr("Set up by QR code"));
+    title->setText(vpn ? qrTr("VPN QR code") : qrTr("Server QR code"));
     panel->addWidget(title);
     status = label("font-size: 46px;", this);
     panel->addWidget(status);
@@ -184,8 +188,8 @@ public:
     refresh();
   }
 
-  static void run(QWidget *parent) {
-    ScanDialog dialog(parent);
+  static void run(QWidget *parent, bool vpn) {
+    ScanDialog dialog(parent, vpn);
     dialog.exec();
   }
 
@@ -211,9 +215,14 @@ private:
       }
       QStringList transports;
       for (const auto &t : summary.value("transports").toArray()) transports << t.toString();
-      status->setText(qrTr("Server found: %1 (%2)").arg(summary.value("name").toString(), summary.value("address").toString()));
-      details->setText(qrTr("Routes: %1 — %2.").arg(summary.value("routes").toInt()).arg(transports.join(", ")) + "\n\n" +
-                       qrTr("The remote access channel will stay on while the device runs. Apply these settings?"));
+      if (transports.contains("vpn-subscription")) {
+        status->setText(qrTr("VPN subscription found (%1)").arg(summary.value("address").toString()));
+        details->setText(qrTr("The device will pick the fastest working VPN server by itself. Apply?"));
+      } else {
+        status->setText(qrTr("Server found: %1 (%2)").arg(summary.value("name").toString(), summary.value("address").toString()));
+        details->setText(qrTr("Routes: %1 — %2.").arg(summary.value("routes").toInt()).arg(transports.join(", ")) + "\n\n" +
+                         qrTr("The remote access channel will stay on while the device runs. Apply these settings?"));
+      }
     } else if (s == "applied") {
       const QString line = st.value("add_device").toString();
       status->setText(qrTr("Settings applied. Routes: %1").arg(st.value("routes").toInt()));
@@ -230,7 +239,8 @@ private:
       status->setText(qrTr("Could not apply the settings."));
       details->setText(st.value("message").toString());
     } else if (s == "scanning") {
-      status->setText(qrTr("Show the QR code from \"setup_relay.sh export --qr\" to the driver camera."));
+      status->setText(vpn ? qrTr("Show the QR code of your VPN subscription to the driver camera.")
+                          : qrTr("Show the QR code of your server to the driver camera."));
       details->setText(qrTr("Hold the phone 15–30 cm from the camera with the screen at full brightness and keep the whole code in view."));
     } else if (s == "stopped") {
       status->setText(qrTr("Scanning stopped."));
@@ -241,6 +251,7 @@ private:
     }
   }
 
+  const bool vpn;
   PreviewView *camera;
   QLabel *status, *details, *code;
   QPushButton *applyBtn, *closeBtn;

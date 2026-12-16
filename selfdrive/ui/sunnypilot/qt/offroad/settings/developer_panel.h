@@ -27,15 +27,18 @@ private:
   // Remote diagnostics channel and download bridge (sunnypilot/diag)
   ButtonControlSP *diagAccessBtn;
   LabelControlSP *diagServerLabel;
-  LabelControlSP *diagUpdatesLabel;
-  LabelControlSP *diagOsmLabel;
+  ButtonControlSP *diagVpnBtn;
+  ButtonControlSP *diagUpdatesBtn;
+  ButtonControlSP *diagOsmBtn;
   ButtonControlSP *diagQrBtn;
+  ButtonControlSP *diagVpnQrBtn;
   ButtonControlSP *diagKeyBtn;
   QTimer *diagTimer;
 
 private slots:
   void updateToggles(bool offroad);
   void refreshDiag();
+  void chooseRoute(const QString &target, const QString &title);
 
 protected:
   void showEvent(QShowEvent *event) override;

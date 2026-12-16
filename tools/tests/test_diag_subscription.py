@@ -115,7 +115,7 @@ def test_balanced_config_probes_real_traffic_and_picks_least_ping(tmp_path):
                                    "probeInterval": subscription.PROBE_INTERVAL, "enableConcurrency": False}
   balancer = config["routing"]["balancers"][0]
   assert balancer["strategy"] == {"type": "leastPing"} and balancer["fallbackTag"] == "vpn-0"
-  assert config["routing"]["rules"] == [{"type": "field", "inboundTag": ["socks"], "balancerTag": "vpn"}]
+  assert config["routing"]["rules"][-1] == {"type": "field", "inboundTag": ["socks"], "balancerTag": "vpn"}
   assert config["inbounds"][0]["listen"] == "127.0.0.1" and config["inbounds"][0]["port"] == 10800
   subscription.save_state(tmp_path, {"url": URL, "links": GOOD})  # not ranked yet: first ones in order
   assert len(subscription.helper_config(tmp_path, 1)["outbounds"]) == subscription.RANK_KEEP
@@ -320,7 +320,7 @@ def test_diagd_refreshes_only_with_a_vpn_route_and_reports_it(droot, monkeypatch
   statuses.clear()
   diagd.run(droot, **run)
   assert steps == [(True, True, 10800)]
-  assert statuses[0]["vpn"] == {"servers": len(GOOD), "kept": 1, "error": None}
+  assert statuses[0]["vpn"] == {"servers": len(GOOD), "kept": 1, "error": None, "refresh_h": 12, "country": ""}
 
 
 def test_subscription_transport_validates_without_server_fields():
@@ -369,3 +369,130 @@ def test_real_xray_accepts_every_parsed_server(tmp_path):
   nodes = subscription.parse_links(GOOD)
   assert subscription.check_with_xray(nodes[:8], tmp_path, binary=Path(os.environ["XRAY_TEST_BINARY"])) == list(range(8))
   assert subscription.check_with_xray(nodes[8:], tmp_path, binary=Path(os.environ["XRAY_TEST_BINARY"])) == [0]
+
+
+# --- screen choices, no network, current country --------------------------------------------------
+
+def test_country_from_server_names_and_xray_output():
+  assert subscription.country_of("🇳🇱 NL обход") == "NL"
+  assert subscription.country_of("Germany DE-3 fast") == "DE"
+  assert subscription.country_of("сервер без страны") == ""
+  out = "  - Selecting Override:\n    1                 \n  - Selects:\n    1   vpn-2         \n"
+  assert subscription.selected_index(out) == 2 and subscription.selected_index("garbage") is None
+
+
+def test_current_country_asks_the_running_helper(tmp_path):
+  subscription.save_state(tmp_path, {"url": URL, "links": GOOD, "ranked": [1, 0]})
+  binary = tmp_path / "xray"
+  binary.write_text("x")
+  seen = []
+
+  def run(command, **kwargs):
+    seen.append(command)
+    return type("R", (), {"returncode": 0, "stdout": "  - Selects:\n    1   vpn-1\n"})()
+  assert subscription.current_country(tmp_path, 10800, run=run, binary=binary) == "NL"  # ranked[1] = GOOD[0] (🇳🇱)
+  assert seen[0][1:4] == ["api", "bi", "--server=127.0.0.1:11800"]
+  config = subscription.xray_config(subscription.parse_links(GOOD)[:2], 10800)
+  api = [i for i in config["inbounds"] if i["tag"] == "api"][0]
+  assert api["listen"] == "127.0.0.1" and api["port"] == 11800 and config["routing"]["rules"][0]["outboundTag"] == "api"
+
+
+def test_refresh_interval_and_refresh_now_from_the_screen(tmp_path):
+  clock = Clock()
+  subscription.save_state(tmp_path, {"url": URL, "links": GOOD, "fetched_at": NOW - 3 * 3600 - 1, "ranked_at": NOW})
+  r, calls = refresher(tmp_path, clock)
+  assert r.step(True) is None  # default 12 h: not due yet
+  subscription.set_refresh(tmp_path, hours=3)
+  r.poke()
+  assert r.step(True) == "fetch" and subscription.load_state(tmp_path)["refresh_s"] == 3 * 3600
+  subscription.set_refresh(tmp_path, hours=7)  # not an allowed choice: ignored
+  assert subscription.load_state(tmp_path)["refresh_s"] == 3 * 3600
+  subscription.set_refresh(tmp_path, now=True)
+  r.poke()
+  assert r.step(True) == "fetch"
+
+
+def test_screen_route_requests_choose_vpn_or_server(droot):
+  assert diagctl.main(["setup", "--import", blob(), "--always-on"], root=droot) == 0
+  assert diagctl.main(["vpn", URL], root=droot) == 0
+  (droot / "route_request.json").write_text(json.dumps({"target": "updates", "mode": "bridge", "via": "vpn"}))
+  assert diagctl.apply_route_request(droot) == "route" and not (droot / "route_request.json").exists()
+  assert load_config(droot).egress.relay == "vps-vpn" and load_config(droot).egress.route("updates") == "bridge"
+  (droot / "route_request.json").write_text(json.dumps({"target": "osm", "mode": "auto", "via": "server"}))
+  assert diagctl.apply_route_request(droot) == "route"
+  config = load_config(droot)
+  assert config.egress.relay == "vps-vless-reality" and config.egress.route("osm") == "auto"
+  (droot / "route_request.json").write_text(json.dumps({"target": "vpn", "refresh_h": 6, "refresh_now": True}))
+  assert diagctl.apply_route_request(droot) == "vpn"
+  state = subscription.load_state(droot / "private")
+  assert state["refresh_s"] == 6 * 3600 and state["fetched_at"] == 0
+  (droot / "route_request.json").write_text(json.dumps({"target": "updates", "mode": "teleport"}))
+  assert diagctl.apply_route_request(droot) is None and not (droot / "route_request.json").exists()
+
+
+def test_network_check_reads_the_default_route(tmp_path):
+  table = tmp_path / "route"
+  table.write_text("Iface\tDestination\tGateway\nwlan0\t0089A8C0\t00000000\n")
+  assert diagd.network_up(table) is False  # LAN route only
+  table.write_text("Iface\tDestination\tGateway\nwlan0\t00000000\t0189A8C0\n")
+  assert diagd.network_up(table) is True
+  assert diagd.network_up(tmp_path / "missing") is True  # not Linux: assume online
+
+
+def test_diagd_pauses_everything_without_internet_and_keeps_status_fresh(droot, monkeypatch):
+  assert diagctl.main(["setup", "--import", blob(), "--always-on"], root=droot) == 0
+  assert diagctl.main(["vpn", URL], root=droot) == 0
+  events = []
+
+  class Supervisor:
+    failures = 0
+
+    def __init__(self, config, root):
+      pass
+
+    def step(self, active):
+      events.append(("tunnel", active))
+      return {"state": "connected" if active else "idle", "relay": "vps-vpn", "failures": 0}
+
+    def subscription_socks_port(self):
+      return 10800
+
+    def stop(self):
+      pass
+
+  class Egress:
+    def __init__(self, config, root):
+      pass
+
+    def step(self):
+      events.append(("bridge", True))
+      return {"bridge": "off", "routes": {}}
+
+    def stop_helper(self):
+      events.append(("bridge", False))
+
+    def stop(self):
+      pass
+
+  class Refresher:
+    def __init__(self, private, socks_port):
+      pass
+
+    def step(self, active, struggling=False):
+      events.append(("refresh", active))
+
+    def poke(self):
+      pass
+
+  online, wall = [False, False, True], [NOW]
+  statuses = []
+  monkeypatch.setattr(diagd, "write_status", lambda root, status: statuses.append(status))
+
+  def tick(_s):
+    wall[0] += 2
+  diagd.run(droot, iterations=3, sleep=tick, supervisor_factory=Supervisor, egress_factory=Egress, wall_clock=lambda: wall[0],
+            refresher_factory=Refresher, network=lambda: online.pop(0), country=lambda private, port: "NL", clock=lambda: wall[0])
+  assert events[:2] == [("tunnel", False), ("bridge", False)] and ("refresh", True) not in events[:4]
+  assert statuses[0]["state"] == "no_network" and statuses[-2]["state"] == "connected"
+  assert statuses[-2]["vpn"]["country"] == "NL"
+  assert '"event":"network"' in (droot / "audit.jsonl").read_text()

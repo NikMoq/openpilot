@@ -1,16 +1,16 @@
 {
   "schema_version": 1,
-  "source_commit": "b6b09cf74d9324023a0278e170f4c7d18179dd81",
-  "source_note": "UI rebuilt 2026-12-16 from a git-archive snapshot (LF) of d1dafe1 with the QR screen showing a scanner snapshot (qr/preview.pgm) instead of a live GL camera view (Wayland crash after the dialog closed) and the offroad inactivity timeout held off while the QR screen is open; toolchain pq35-cam-native-arm.",
+  "source_commit": "f2f1b6a07bc4a9f0fb712bb3ee2fa9ca8b1b6429",
+  "source_note": "UI rebuilt 2026-12-16 from a git-archive snapshot (LF) of f2f1b6a plus the remote-access menu: server and VPN QR codes, VPN status and refresh settings, download routes (direct / VPN / server / auto), sidebar VPN indicator, no-network state; toolchain pq35-cam-native-arm.",
   "architecture": "AArch64",
   "python_abi": "CPython 3.12",
   "qt_version": "5.12.8",
   "compiler": "clang version 10.0.0-4ubuntu1 ",
   "source_normalization": "LF",
   "artifacts": {
-    "selfdrive/ui/ui": "39cc206ed4acabd3e535323c7a22e94aca45ffac1967431a93b84df0c340d6c5",
+    "selfdrive/ui/ui": "72823f6ce57eeb106f8a15440b7fcd6201110f2de7366975a58d30a17258af8c",
     "common/params_pyx.so": "d7911b4c65cd04971179c07bc1edf19b0b4206bf58c14c66fc7e02a885feb351",
-    "selfdrive/ui/translations/main_ru.qm": "c20892bd78e149a7b5fc296ec4edd3c88c41458ea2f285bac5740429e76ddbda"
+    "selfdrive/ui/translations/main_ru.qm": "a6e89a73277c67da276e3b87f0c9f563e40fa02a26c6e6fdfb16ec8fee8f6492"
   },
   "source_sha256": {
     "common/params_keys.h": "cbb1477ce352ea52ef5a803d56b9527beaa50b2f0c87e7f6e0a01b4851c84d0d",
@@ -19,13 +19,13 @@
     "common/params_pyx.cpp": "0121be3b448e999058c57f8a53c781f6999e9ea3707b696d613a87b7f2abd581",
     "selfdrive/ui/sunnypilot/qt/offroad/settings/longitudinal/speed_limit/speed_limit_settings.cc": "199aa257db7ebdba1fe573a9feb795ba54098d2edb6f5b054895c006d8b3a7a5",
     "selfdrive/ui/sunnypilot/qt/offroad/settings/longitudinal/speed_limit/speed_limit_settings.h": "f1d05f9bfe69773788e0736b2c424b9e47859a71f32e1730eefe5b02eea743a2",
-    "selfdrive/ui/translations/main_ru.ts": "6791da8bc8f849e641b8648739ec41146d4b9ca853a86abb25293eb63660183b",
-    "selfdrive/ui/sunnypilot/qt/diag_channel.h": "df134bbcfb2b4845f361b0508eeacfa772270c3081cc3ee574c92514ed654e54",
-    "selfdrive/ui/sunnypilot/qt/diag_qr.h": "a5643dcc88536d526804e4eaedd8055fb2b365c513f49112f0eb67f16b75ba92",
-    "selfdrive/ui/sunnypilot/qt/offroad/settings/developer_panel.cc": "a0aa13dcfde1e9b04f2b3b3d094a2a24b38170458e7beeda92530860c93fe6db",
-    "selfdrive/ui/sunnypilot/qt/offroad/settings/developer_panel.h": "8ba352ab65ba51985437dbcdb27a13695fd78c38544a0e4cc01ea47e8eb45764",
-    "selfdrive/ui/sunnypilot/qt/sidebar.cc": "5c9162481b4c233c4c8eedc0a89d8f9788b6d904aa89bd2b9d6f21e6fda900eb",
-    "selfdrive/ui/sunnypilot/qt/sidebar.h": "2b8109f78e3e57c38830c14313ae7dfc55b5af6c1f6a9ca35e39b90602b1d585",
+    "selfdrive/ui/translations/main_ru.ts": "ecfb9a7ae8db455eac14b75014c7db76efd069e244caefcb44c4fa2ba6965735",
+    "selfdrive/ui/sunnypilot/qt/diag_channel.h": "04c2b9835fab8f8facc939b360c3a860d20f2ca1c51f46e47bc565456a470f3c",
+    "selfdrive/ui/sunnypilot/qt/diag_qr.h": "58d2caa399943a5cd69ec7f7086156e5a0ef9f900dde97ede68855bc942d43c2",
+    "selfdrive/ui/sunnypilot/qt/offroad/settings/developer_panel.cc": "234d361b7adb451a773ad5615902d3d45fbd981ba0044f0778552f65ceb20286",
+    "selfdrive/ui/sunnypilot/qt/offroad/settings/developer_panel.h": "727d9851f412142539692dc88609ff2d8c4648fbe11671ab46f06c08c46bc34c",
+    "selfdrive/ui/sunnypilot/qt/sidebar.cc": "c4cf02b69ec0655b4b7611437e3fc630873f4c1eb04999ad97ff9c99498f7ebe",
+    "selfdrive/ui/sunnypilot/qt/sidebar.h": "39ee561a4e408ef1d988e4d24eee8830359411b88a73e084ea8af4f4e60fe009",
     "selfdrive/ui/sunnypilot/qt/offroad/settings/sunnylink_panel.cc": "2e6ce6f19f9bfcbc436b27669e0799c7b31797966492fab517e658e14b6f80ee"
   }
 }

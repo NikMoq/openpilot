@@ -61,8 +61,12 @@ static void writeJson(const QString &root, const QString &name, const QJsonObjec
   file.write(QJsonDocument(object).toJson());
 }
 
-static QJsonObject config(bool always_on, bool egress) {
+static QJsonObject config(bool always_on, bool egress, bool vpn = false) {
   QJsonArray servers;
+  if (vpn) {
+    servers.append(QJsonObject{{"name", "vps1-vpn"}, {"host", "203.0.113.7"}, {"port", 22},
+                               {"transport", QJsonObject{{"protocol", "vpn-subscription"}}}});
+  }
   const char *protocols[] = {"vless-reality", "hysteria2", "vless-xhttp", "vless-grpc", "vless-ws", "shadowsocks"};
   for (const char *protocol : protocols) {
     servers.append(QJsonObject{{"name", QString("vps1-%1").arg(protocol)}, {"host", "127.0.0.1"}, {"port", 22},
@@ -70,7 +74,10 @@ static QJsonObject config(bool always_on, bool egress) {
   }
   servers.append(QJsonObject{{"name", "vps1-ssh"}, {"host", "203.0.113.7"}, {"port", 22}});
   QJsonObject result{{"schema_version", 1}, {"always_on", always_on}, {"servers", servers}};
-  if (egress) result.insert("egress", QJsonObject{{"relay", "vps1-vless-reality"}});
+  if (egress) {
+    result.insert("egress", QJsonObject{{"relay", vpn ? "vps1-vpn" : "vps1-vless-reality"},
+                                        {"routes", QJsonObject{{"updates", "bridge"}, {"osm", vpn ? "auto" : "bridge"}}}});
+  }
   return result;
 }
 
@@ -87,6 +94,16 @@ static void scenario(const QString &root, const QString &kind) {
     writeJson(root, "config.json", config(true, true));
     writeJson(root, "status.json", QJsonObject{{"state", "waiting"}, {"relay", "vps1-hysteria2"}, {"updated_at", now},
       {"egress", QJsonObject{{"bridge", "down"}, {"routes", QJsonObject{{"updates", "direct"}, {"osm", "bridge"}}}}}});
+  } else if (kind == "vpn") {
+    writeJson(root, "config.json", config(true, true, true));
+    writeJson(root, "status.json", QJsonObject{{"state", "connected"}, {"relay", "vps1-vpn"}, {"updated_at", now},
+      {"vpn", QJsonObject{{"servers", 668}, {"kept", 8}, {"country", "NL"}, {"refresh_h", 3}}},
+      {"egress", QJsonObject{{"bridge", "up"}, {"routes", QJsonObject{{"updates", "bridge"}, {"osm", "bridge"}}}}}});
+  } else if (kind == "nonet") {
+    writeJson(root, "config.json", config(true, true, true));
+    writeJson(root, "status.json", QJsonObject{{"state", "no_network"}, {"updated_at", now},
+      {"vpn", QJsonObject{{"servers", 668}, {"kept", 8}, {"country", ""}, {"refresh_h", 3}}},
+      {"egress", QJsonObject{{"bridge", "off"}, {"routes", QJsonObject{}}}}});
   }
   // "none": empty directory -> channel not set up.
 }
@@ -112,9 +129,9 @@ static bool captureSettings(SettingsWindowSP &window, const QString &root, const
 static const char *PREVIEW_KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPreviewDeviceKeyOnlyForScreenshots000000 comma-diag-mrone";
 
 // QR setup screen with a fixture qr/state.json (the scanner process is not running here).
-static bool captureQr(QWidget &parent, const QString &root, const QJsonObject &state, const QString &path) {
+static bool captureQr(QWidget &parent, const QString &root, const QJsonObject &state, const QString &path, bool vpn = false) {
   scenario(root, "none");
-  diag_qr::ScanDialog dialog(&parent);  // the constructor clears any previous state.json
+  diag_qr::ScanDialog dialog(&parent, vpn);  // the constructor clears any previous state.json
   dialog.resize(2160, 1080);
   dialog.show();
   if (!state.isEmpty()) {
@@ -197,15 +214,19 @@ int main(int argc, char **argv) {
   ok &= captureSettings(window, diag_root, "session", output + "/01-developer-session-connected.png");
   ok &= captureSettings(window, diag_root, "always", output + "/02-developer-always-on-searching.png");
   ok &= captureSettings(window, diag_root, "none", output + "/03-developer-not-set-up.png");
+  ok &= captureSettings(window, diag_root, "vpn", output + "/09-developer-vpn.png");
+  ok &= captureSettings(window, diag_root, "nonet", output + "/10-developer-no-internet.png");
 
   const QPixmap a = captureSidebar(diag_root, "none", false, "Канал не настроен:\nкак сейчас");
   const QPixmap b = captureSidebar(diag_root, "session", false, "sunnylink выкл. (Mr.One):\nСЕРВЕР под температурой");
-  const QPixmap c = captureSidebar(diag_root, "always", true, "sunnylink вкл.:\n5 компактных плашек");
-  QPixmap sidebars(a.width() * 3, a.height());
+  const QPixmap c = captureSidebar(diag_root, "vpn", false, "Канал через VPN:\nСЕРВЕР + VPN (страна)");
+  const QPixmap d = captureSidebar(diag_root, "nonet", false, "Нет интернета:\nвсё на паузе");
+  QPixmap sidebars(a.width() * 4, a.height());
   QPainter painter(&sidebars);
   painter.drawPixmap(0, 0, a);
   painter.drawPixmap(a.width(), 0, b);
   painter.drawPixmap(a.width() * 2, 0, c);
+  painter.drawPixmap(a.width() * 3, 0, d);
   painter.end();
   ok &= sidebars.save(output + "/04-sidebar-layouts.png");
 
@@ -217,6 +238,10 @@ int main(int argc, char **argv) {
   ok &= captureQr(window, diag_root, QJsonObject{{"state", "applied"}, {"routes", 10}, {"device_key", PREVIEW_KEY},
     {"add_device", QString("sudo bash setup_relay.sh add-device \"%1\" 22001").arg(PREVIEW_KEY)}}, output + "/07-qr-applied.png");
   ok &= captureKey(window, diag_root, output + "/08-device-key.png");
+  ok &= captureQr(window, diag_root, QJsonObject{{"state", "scanning"}, {"frames", 3}}, output + "/11-qr-vpn-scanning.png", true);
+  ok &= captureQr(window, diag_root, QJsonObject{{"state", "found"}, {"token", "0011223344556677"},
+    {"summary", QJsonObject{{"name", "VPN"}, {"address", "sub.example.net"}, {"routes", 9},
+      {"transports", QJsonArray{"vpn-subscription"}}}}}, output + "/12-qr-vpn-found.png", true);
   std::fprintf(stderr, ok ? "diag preview: OK\n" : "diag preview: FAILED\n");
   return ok ? 0 : 1;
 }
