@@ -29,6 +29,9 @@ MAX_HZ = 20.
 DEFAULT_HZ = 10.
 OUT_MAX_BYTES = 64 * 1024 * 1024
 WATCH_NICE = 19
+SHM = Path("/dev/shm")
+MSGQ_MAX_READERS = 15  # msgq_repo/msgq/msgq.h NUM_READERS
+READERS_SPARE = 1      # keep one slot free for an openpilot process that restarts
 # High-rate or large messages: decoding them at 10-20 Hz is real work on the device.
 HEAVY = ("can", "sendcan", "modelV2", "roadCameraState", "driverCameraState", "wideRoadCameraState", "liveTracks",
          "radarState", "uiPlan", "driverStateV2", "qcomGnss", "ubloxRaw")
@@ -76,6 +79,34 @@ def parse_fields(items: list[str]) -> list[str]:
 
 def services_of(fields: list[str]) -> list[str]:
   return list(OrderedDict.fromkeys(f.split(".", 1)[0] for f in fields))
+
+
+def msgq_readers(service: str, shm: Path | None = None) -> int | None:
+  """Reader slots a msgq queue has handed out (msgq_header_t.num_readers, the first 8 bytes); None if unknown."""
+  prefix = os.environ.get("OPENPILOT_PREFIX")
+  shm = SHM if shm is None else shm
+  path = (shm / prefix / service) if prefix else (shm / service)
+  try:
+    with open(path, "rb") as f:
+      head = f.read(8)
+  except OSError:
+    return None
+  return int.from_bytes(head, sys.byteorder) if len(head) == 8 else None
+
+
+def crowded_services(services: list[str], readers=None) -> dict[str, int]:
+  """Services where one more subscriber would leave no spare slot.
+
+  msgq gives a queue at most MSGQ_MAX_READERS readers and never frees a slot; one reader too many evicts
+  every subscriber, they reconnect one by one and evict each other again. carState in sunnypilot already
+  has all 15 taken by openpilot itself: watching it broke calibrationd -> locationd -> lateral control.
+  """
+  crowded = {}
+  for service in services:
+    count = (readers or msgq_readers)(service)
+    if count is not None and count >= MSGQ_MAX_READERS - READERS_SPARE:
+      crowded[service] = count
+  return crowded
 
 
 def plain(value):
@@ -248,6 +279,14 @@ def main(argv=None) -> int:
   if heavy and not args.allow_heavy:
     print(f"Тяжёлые сервисы {heavy}: нагружают comma; добавьте --allow-heavy или берите их из rlog", file=sys.stderr)
     return 2
+  crowded = crowded_services(services_of(fields))
+  if crowded:
+    names = ", ".join(f"{s} ({n} из {MSGQ_MAX_READERS})" for s, n in crowded.items())
+    print(f"Пропущены поля {', '.join(crowded)}: заняты места подписчиков {names}; "
+          + "лишний подписчик сбрасывает всех и ломает руление — эти значения берите из rlog", file=sys.stderr)
+    fields = [f for f in fields if f.split(".", 1)[0] not in crowded]
+    if not fields:
+      return 2
   import cereal.messaging as messaging
   try:
     os.nice(WATCH_NICE)

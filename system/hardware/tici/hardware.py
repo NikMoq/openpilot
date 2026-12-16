@@ -62,6 +62,25 @@ MM_MODEM_ACCESS_TECHNOLOGY_UMTS = 1 << 5
 MM_MODEM_ACCESS_TECHNOLOGY_LTE = 1 << 14
 
 
+CPU_POLICIES = ('0', '4')
+
+def unlock_cpu_max_freq(write=None, cpufreq='/sys/devices/system/cpu/cpufreq'):
+  """Onroad CPU ceiling = each cluster's hardware maximum (2.8 GHz big, 1.77 GHz little), as AGNOS 20.x has it.
+
+  Older AGNOS boots race two scripts that set 2.65 or 1.69 GHz (the 1.69 GHz write in comma.sh was removed
+  upstream, agnos-builder#728); at 1.69 GHz core 4 (card, selfdrived, controlsd) saturates and selfdrived lags.
+  Only the ceiling changes: kernel thermal throttling and openpilot's thermal bands still apply.
+  """
+  write = write or sudo_write
+  for n in CPU_POLICIES:
+    try:
+      with open(f'{cpufreq}/policy{n}/cpuinfo_max_freq') as f:
+        max_freq = f.read().strip()
+    except OSError:
+      continue  # cluster offline or no cpufreq
+    if max_freq.isdigit():
+      write(max_freq, f'{cpufreq}/policy{n}/scaling_max_freq')
+
 def affine_irq(val, action):
   irqs = get_irqs_for_action(action)
   if len(irqs) == 0:
@@ -363,6 +382,9 @@ class Tici(HardwareBase):
         continue
       gov = 'ondemand' if powersave_enabled else 'performance'
       sudo_write(gov, f'/sys/devices/system/cpu/cpufreq/policy{n}/scaling_governor')
+
+    if not powersave_enabled:
+      unlock_cpu_max_freq()
 
     # *** IRQ config ***
 

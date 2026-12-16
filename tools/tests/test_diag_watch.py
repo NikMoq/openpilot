@@ -1,6 +1,7 @@
 """Live values over SSH (diag/watch.py): fields, presets against the real cereal schema, light sampling."""
 import io
 import json
+import sys
 from pathlib import Path
 from types import SimpleNamespace as NS
 
@@ -127,3 +128,41 @@ def test_csv_quotes_lists_and_text():
 def test_heavy_services_need_consent(capsys):
   assert watch.main(["can.src"]) == 2  # refused before anything subscribes and "--allow-heavy" in capsys.readouterr().err
   assert watch.main(["--presets"]) == 0 and "lat:" in capsys.readouterr().out
+
+
+def queue(shm: Path, service: str, readers: int) -> None:
+  shm.mkdir(parents=True, exist_ok=True)
+  (shm / service).write_bytes(readers.to_bytes(8, "little") + bytes(64))
+
+
+def test_msgq_reader_slots_are_read_from_the_queue_header(tmp_path, monkeypatch):
+  monkeypatch.delenv("OPENPILOT_PREFIX", raising=False)
+  queue(tmp_path, "carState", 15)
+  assert watch.msgq_readers("carState", tmp_path) == 15
+  assert watch.msgq_readers("noQueueYet", tmp_path) is None
+  monkeypatch.setenv("OPENPILOT_PREFIX", "pfx")
+  queue(tmp_path / "pfx", "carState", 3)
+  assert watch.msgq_readers("carState", tmp_path) == 3
+
+
+def test_full_services_are_never_subscribed():
+  counts = {"carState": 15, "pandaStates": 14, "carControl": 13}
+  assert watch.crowded_services(["carState", "pandaStates", "carControl", "absent"], readers=counts.get) == \
+    {"carState": 15, "pandaStates": 14}  # one more reader would leave no spare slot (msgq evicts everyone at 16)
+
+
+def test_main_drops_full_services_before_subscribing(tmp_path, monkeypatch, capsys):
+  monkeypatch.setattr(watch, "SHM", tmp_path)
+  monkeypatch.delenv("OPENPILOT_PREFIX", raising=False)
+  queue(tmp_path, "carState", 15)
+  queue(tmp_path, "carControl", 6)
+  subscribed = []
+  monkeypatch.setitem(sys.modules, "cereal.messaging", NS(sub_sock=lambda s, **kw: subscribed.append(s), recv_one_or_none=None))
+  monkeypatch.setattr(watch, "run", lambda fields, *, sub_sock, **kw: [sub_sock(s) for s in watch.services_of(fields)] and 0)
+  monkeypatch.setattr(watch.os, "nice", lambda n: 0)
+
+  assert watch.main(["carState.vEgo"]) == 2  # nothing left to watch: refused before anything subscribes
+  assert "carState (15 из 15)" in capsys.readouterr().err and subscribed == []
+
+  assert watch.main(["carState.vEgo", "carControl.latActive"]) == 0  # the rest is still watched
+  assert subscribed == ["carControl"] and "rlog" in capsys.readouterr().err
