@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Live values from the running car, chosen from the PC over the diagnostics SSH channel.
 
-  ssh comma-car "cd /data/openpilot && python -m openpilot.sunnypilot.diag.watch lat"
-  ssh comma-car "... watch carState.steeringAngleDeg carControl.actuators.torque --hz 20" > turn.csv
-  ssh comma-car "... watch --list carState"        # field names of a service
-  ssh comma-car "... watch lat --out /data/diag/watch/turn.csv --duration 600"   # keep on the device too
+  ssh comma-car "sh /data/openpilot/tools/remote_diag/watch.sh lat"
+  ssh comma-car "sh /data/openpilot/tools/remote_diag/watch.sh carState.steeringAngleDeg carControl.actuators.torque --hz 20" > turn.csv
+  ssh comma-car "sh /data/openpilot/tools/remote_diag/watch.sh --list carState"        # field names of a service
+  ssh comma-car "sh /data/openpilot/tools/remote_diag/watch.sh lat --out /data/diag/watch/turn.csv --duration 600"   # keep on the device too
 
 Built to cost the device nearly nothing: it runs only while somebody watches (no daemon), subscribes
 only to the services of the requested fields with conflate (the newest message only, nothing

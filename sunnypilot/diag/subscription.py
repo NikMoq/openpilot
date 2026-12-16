@@ -334,9 +334,20 @@ def set_url(private: Path, url: str) -> dict:
   return state
 
 
+_parsed: dict = {}
+
+
+def parsed_nodes(links: list) -> list[dict]:
+  """parse_links with a one-entry cache: hundreds of links are parsed once per subscription, not every call."""
+  key = hash(tuple(link for link in links if isinstance(link, str)))
+  if _parsed.get("key") != key:
+    _parsed.update(key=key, nodes=parse_links([link for link in links if isinstance(link, str)]))
+  return _parsed["nodes"]
+
+
 def candidates(state: dict) -> list[dict]:
   """Nodes for the Xray helper: the ranked fastest, else the first ones in subscription order."""
-  nodes = parse_links([link for link in state.get("links", []) if isinstance(link, str)])
+  nodes = parsed_nodes(state.get("links", []))
   ranked = [i for i in state.get("ranked", []) if isinstance(i, int) and 0 <= i < len(nodes)]
   chosen = [nodes[i] for i in ranked] if ranked else nodes
   return chosen[:RANK_KEEP]
