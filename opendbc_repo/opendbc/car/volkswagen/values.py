@@ -76,9 +76,13 @@ class CarControllerParams:
     if CP.flags & VolkswagenFlags.PQ:
       self.LDW_STEP = 5                   # LDW_1 message frequency 20Hz
       self.ACC_HUD_STEP = 4               # ACC_GRA_Anzeige frequency 25Hz
-      self.STEER_DRIVER_ALLOWANCE = 80    # Driver intervention threshold 0.8 Nm
-      self.STEER_DELTA_UP = 6             # Max HCA reached in 1.00s (STEER_MAX / (50Hz * 1.00))
-      self.STEER_DELTA_DOWN = 10          # Min HCA reached in 0.60s (STEER_MAX / (50Hz * 0.60))
+      # PQ pairing with the 10 Nm EPS (SW3501 HCA ceiling raised) and the ICBM Panda 1000/33/8 image:
+      # these must match panda volkswagen_pq.h exactly, or the Panda drops HCA frames and the EPS faults.
+      self.STEER_MAX = 1000                # Max HCA torque 10.00 Nm
+      self.STEER_DRIVER_ALLOWANCE = 80     # Driver intervention threshold 0.8 Nm
+      self.STEER_DRIVER_MULTIPLIER = 8     # command reaches 0 at 0.8 + 10/8 = 2.05 Nm opposing driver torque
+      self.STEER_DELTA_UP = 6              # 3 Nm/s rise: 10 Nm reached in 3.33s
+      self.STEER_DELTA_DOWN = 33           # release 10 Nm -> 0 in 0.6s, as the stock 3 Nm did
 
       if CP.transmissionType == TransmissionType.automatic:
         self.shifter_values = can_define.dv["Getriebe_1"]["Waehlhebelposition__Getriebe_1_"]

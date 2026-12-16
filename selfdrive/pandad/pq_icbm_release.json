@@ -1,13 +1,19 @@
 {
   "schema": 1,
-  "status": "TESTED_EXACT_STABLE_ICBM_PENDING_VEHICLE_RETEST",
-  "panda_version": "original-stable-3b91794+ICBM-v1",
+  "status": "ICBM_PQ1000_2NM_OFFLINE_SIGNED_PENDING_BENCH",
+  "panda_version": "original-stable-3b91794+ICBM-v1+PQ1000-2nm",
   "unsigned_sha256": "0523b0181b8f1b5be29fd688a7207ee8690ed2dd64973dcc747f942427e06695",
+  "pairing_10nm": {
+    "base_signed_sha256": "9c86febc3db666c79f32a4af0cc15ed18bc5dfbed9ebd1d277f1cd972431a718",
+    "framed_payload_sha256": "26776528021033a7b6af348e7d2f6a7f717491b217d724b19575636d30b45620",
+    "changes": "VW PQ limits object: 0x8B1C max_torque 300->1000, 0x8B40 max_rate_down 10->33, 0x8B50 driver_torque_multiplier 3->8; nothing else; debug-key signature; unsigned_sha256 above is the ICBM base raw image",
+    "builder": "EPS PQ35 tools/build_icbm_panda_m1000.py"
+  },
   "files": {
-    "panda/board/obj/panda.bin.signed": "9c86febc3db666c79f32a4af0cc15ed18bc5dfbed9ebd1d277f1cd972431a718",
+    "panda/board/obj/panda.bin.signed": "034ecd6335589a5b03ce8d891d74ddaf4fb0aebe488f74a6b182bb3b9dfa24a7",
     "selfdrive/pandad/pandad": "4a7153f4c8046af32906c1a4d2846234baa70dc95d7b2d27f6b1a3180d6dd875"
   },
-  "panda_signature_hex": "2cb68418a5128d21cb96a03031f381e51f17045496ea26136242fdff395e3cb97ff939b69b9e963ef03d48e65fb8c5a59fea59313664ddea89eccdc95bdbc770e0963b4813a34d03b3d5a47f737fe3f1096723896bc11706fda952e0174aa576ce004c3539577265d4b4d9c39e12258c34c9103366494a95fd4e97786c684aeb",
+  "panda_signature_hex": "12bf67fc975450b7670d6dbf9186156e9d27996bb3a3f682c8d92ace18656078b8a86c0033c91e4f8aa5f6c8ccc4afd2823155918abf97bf1e3faa21475043d564e07cb32bf49f673ceb441a2325b58e8205f20aa96762227963351d834df0af459a755709da23b5c5c27cc03c9a40b988c9301498485c031ebbd20f0d22b414",
   "params_pyx_sha256": "d7911b4c65cd04971179c07bc1edf19b0b4206bf58c14c66fc7e02a885feb351",
   "exact_stable_base": {
     "commit": "3b9179406c4a43319af3383157fc83e1098cba4d",

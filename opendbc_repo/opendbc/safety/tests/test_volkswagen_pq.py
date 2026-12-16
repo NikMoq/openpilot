@@ -25,12 +25,12 @@ class TestVolkswagenPqSafetyBase(common.PandaCarSafetyTest, common.DriverTorqueS
   RELAY_MALFUNCTION_ADDRS = {0: (MSG_HCA_1, MSG_LDW_1)}
 
   MAX_RATE_UP = 6
-  MAX_RATE_DOWN = 10
-  MAX_TORQUE_LOOKUP = [0], [300]
+  MAX_RATE_DOWN = 33
+  MAX_TORQUE_LOOKUP = [0], [1000]
   MAX_RT_DELTA = 113
 
   DRIVER_TORQUE_ALLOWANCE = 80
-  DRIVER_TORQUE_FACTOR = 3
+  DRIVER_TORQUE_FACTOR = 8
 
   def _set_prev_torque(self, t):
     self.safety.set_desired_torque_last(t)
@@ -62,6 +62,18 @@ class TestVolkswagenPqSafetyBase(common.PandaCarSafetyTest, common.DriverTorqueS
     return self.packer.make_can_msg_panda("Lenkhilfe_3", 0, values)
 
   # openpilot steering output torque
+  def test_steer_safety_check(self):
+    # HCA_1 LM_Offset is 15 bits at 1/32 cNm: commands above 1023 cNm cannot be encoded, so with the 10 Nm
+    # (1000) limit the common sweep of +-1.5x max torque is cut to the encodable range.
+    max_torque = self.MAX_TORQUE_LOOKUP[1][0]
+    limit = min(int(max_torque * 1.5), 1023)
+    for enabled in [0, 1]:
+      for t in range(-limit, limit):
+        self.safety.set_controls_allowed(enabled)
+        self._set_prev_torque(t)
+        allowed = abs(t) <= max_torque and (enabled or t == 0)
+        self.assertEqual(allowed, self._tx(self._torque_cmd_msg(t)), t)
+
   def _torque_cmd_msg(self, torque, steer_req=1, hca_status=5):
     values = {"LM_Offset": abs(torque), "LM_OffSign": torque < 0, "HCA_Status": hca_status if steer_req else 3}
     return self.packer.make_can_msg_panda("HCA_1", 0, values)

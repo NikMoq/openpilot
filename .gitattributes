@@ -1,0 +1,2 @@
+# Shell scripts run on the device and in Linux test containers: always LF, also on Windows checkouts.
+*.sh text eol=lf

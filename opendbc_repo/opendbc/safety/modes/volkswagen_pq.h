@@ -148,11 +148,11 @@ static void volkswagen_pq_rx_hook(const CANPacket_t *msg) {
 static bool volkswagen_pq_tx_hook(const CANPacket_t *msg) {
   // lateral limits
   const TorqueSteeringLimits VOLKSWAGEN_PQ_STEERING_LIMITS = {
-    .max_torque = 300,               // 3.0 Nm (EPS side max of 3.0Nm with fault if violated)
+    .max_torque = 1000,              // 10.0 Nm: paired with the SW3501 EPS patched to accept 10 Nm HCA
     .max_rt_delta = 113,             // 6 max rate up * 50Hz send rate * 250000 RT interval / 1000000 = 75 ; 125 * 1.5 for safety pad = 113
     .max_rate_up = 6,                // 3.0 Nm/s RoC limit (EPS rack has own soft-limit of 5.0 Nm/s)
-    .max_rate_down = 10,             // 5.0 Nm/s RoC limit (EPS rack has own soft-limit of 5.0 Nm/s)
-    .driver_torque_multiplier = 3,
+    .max_rate_down = 33,             // min. release step on driver override: 10 Nm -> 0 in 0.6 s
+    .driver_torque_multiplier = 8,   // 0 command at 0.8 + 10/8 = 2.05 Nm opposing driver torque
     .driver_torque_allowance = 80,
     .type = TorqueDriverLimited,
   };

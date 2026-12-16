@@ -63,7 +63,7 @@ class CarController(CarControllerBase, IntelligentCruiseButtonManagementInterfac
       # Logic to avoid HCA state 4 "refused":
       #   * Don't steer unless HCA is in state 3 "ready" or 5 "active"
       #   * Don't steer at standstill
-      #   * Don't send > 3.00 Newton-meters torque
+      #   * Don't send more than STEER_MAX (PQ: 10.00 Nm with the patched EPS, MQB: 3.00 Nm)
       #   * Don't send the same torque for > 6 seconds
       #   * Don't send uninterrupted steering for > 360 seconds
       # MQB racks reset the uninterrupted steering timer after a single frame
