@@ -496,3 +496,52 @@ def test_diagd_pauses_everything_without_internet_and_keeps_status_fresh(droot, 
   assert statuses[0]["state"] == "no_network" and statuses[-2]["state"] == "connected"
   assert statuses[-2]["vpn"]["country"] == "NL"
   assert '"event":"network"' in (droot / "audit.jsonl").read_text()
+
+
+def test_tls_server_with_a_pinned_certificate_is_skipped():
+  pinned = (f"vless://{UUID}@45.86.0.40:443?type=grpc&serviceName=s&mode=gun&security=tls&sni=x.example.org" +
+            "&pcs=4D:89:46:70:5A:B3:60:34#pinned")
+  assert subscription.parse_links([pinned, REALITY])[0]["name"].endswith("обход")
+  assert len(subscription.parse_links([pinned])) == 0
+
+
+def test_ranking_keeps_only_servers_that_carry_real_traffic(tmp_path):
+  nodes = [{"name": f"n{i}", "outbound": {"protocol": "freedom"}} for i in range(5)]
+  binary = tmp_path / "xray"
+  binary.write_text("x")
+  started, latency = [], {0: None, 1: 300.0, 2: None, 3: 80.0, 4: 150.0}
+
+  class Proc:
+    def terminate(self):
+      started.append("stopped")
+
+    def wait(self, timeout):
+      return 0
+
+  def popen(command, **kwargs):
+    config = json.loads((tmp_path / ".vpn_verify.json").read_text())
+    assert [i["port"] for i in config["inbounds"]] == [19100, 19101, 19103, 19104]  # node 2 refused by `xray -test`
+    started.append(command[1])
+    return Proc()
+
+  result = subscription.verify_with_xray(nodes, tmp_path, binary=binary, popen=popen, ready=lambda port: True,
+                                         probe=lambda port, timeout: latency[port - 19100],
+                                         check=lambda nodes, private, binary: [0, 1, 3, 4])
+  assert result == [3, 4, 1] and started == ["run", "stopped"] and not (tmp_path / ".vpn_verify.json").exists()
+
+
+def test_no_working_server_is_reported_and_reachable_ones_kept(tmp_path):
+  subscription.set_url(tmp_path, URL)
+  r = subscription.Refresher(tmp_path, fetcher=lambda url, socks_port=None: GOOD, ranker=lambda nodes: [2, 1, 0],
+                             checker=lambda nodes, private: [], clock=Clock(),
+                             thread_factory=lambda target: type("T", (), {"start": staticmethod(target), "is_alive": lambda s: False})())
+  r.step(True)
+  state = subscription.load_state(tmp_path)
+  assert state["ranked"] == [2, 1, 0] and state["error"] == "no_working_servers"
+
+
+@pytest.mark.skipif(not os.environ.get("XRAY_TEST_BINARY"), reason="set XRAY_TEST_BINARY to a real xray (linux amd64) + internet")
+def test_real_traffic_check_with_real_xray(tmp_path):
+  from pathlib import Path
+  nodes = [{"name": "direct", "outbound": {"protocol": "freedom"}}, {"name": "dead", "outbound": {"protocol": "blackhole"}}]
+  assert subscription.verify_with_xray(nodes, tmp_path, binary=Path(os.environ["XRAY_TEST_BINARY"])) == [0]

@@ -52,7 +52,7 @@ RANK_EVERY_S = 2 * 3600
 RETRY_S = 15 * 60
 CHECK_EVERY_S = 60.
 PROBE_URL = "https://cp.cloudflare.com/generate_204"
-PROBE_INTERVAL = "3m"
+PROBE_INTERVAL = "1m"  # each kept server gets a real request every minute; a dead one is skipped at once
 TAG_PREFIX = "vpn-"
 
 _UUID = re.compile(r"\A[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\Z")
@@ -127,6 +127,9 @@ def _stream(network: str, security: str, q: dict, address: str) -> dict:
                                  "publicKey": _text(q.get("pbk"), _B64URL),
                                  "shortId": _text(q.get("sid"), _SHORT_ID, ""), "spiderX": _text(q.get("spx"), _PATH, "")}
   elif security == "tls":
+    if q.get("pcs") or q.get("pinnedPeerCertificateChainSha256"):
+      # A pinned (usually self-signed) certificate: without the pin TLS never verifies -> unusable server.
+      raise SubscriptionError("pinned certificate not supported")
     tls = {"serverName": _text(q.get("sni") or q.get("host") or address), "fingerprint": fingerprint}
     alpn = [a for a in (q.get("alpn") or "").split(",") if a in ("h2", "http/1.1", "h3")]
     if alpn:
@@ -530,6 +533,67 @@ def check_with_xray(nodes: list[dict], private: Path, *, binary: Path | None = N
     path.unlink(missing_ok=True)
 
 
+VERIFY_CANDIDATES = 3 * RANK_KEEP  # fastest by TCP that get the real-traffic check
+VERIFY_BASE_PORT = 19100
+VERIFY_TIMEOUT_S = 8.
+VERIFY_WORKERS = 6
+
+
+def _probe_ms(socks_port: int, timeout: float) -> float | None:
+  """One HTTPS request through a local SOCKS port (the same probe Xray's observatory uses)."""
+  start = time.monotonic()
+  try:
+    status, _, _ = _socks_https(PROBE_URL, socks_port, timeout)
+  except (OSError, ValueError, http.client.HTTPException):
+    return None
+  return (time.monotonic() - start) * 1000. if status in (200, 204) else None
+
+
+def verify_with_xray(nodes: list[dict], private: Path, *, binary: Path | None = None, popen=subprocess.Popen,
+                     probe=_probe_ms, ready=None, base_port: int = VERIFY_BASE_PORT, timeout: float = VERIFY_TIMEOUT_S,
+                     check=check_with_xray) -> list[int]:
+  """Indices of the servers that really carry traffic, fastest first.
+
+  TCP reachability says little (a server with a pinned certificate or a dead backend still accepts TCP), so every
+  candidate gets a real HTTPS request through a temporary Xray with one SOCKS port per server. Runs rarely (each
+  ranking), in the background, at the lowest CPU priority. Without the binary (PC) all pass in their order.
+  """
+  binary = binary or bin_dir() / "xray"
+  if not nodes or not binary.is_file():
+    return list(range(len(nodes)))
+  accepted = check(nodes, private, binary=binary)  # drop servers Xray refuses to load at all
+  if not accepted:
+    return []
+  config = {
+    "log": {"loglevel": "none"},
+    "inbounds": [{"tag": f"in-{i}", "listen": "127.0.0.1", "port": base_port + i, "protocol": "socks",
+                  "settings": {"auth": "noauth", "udp": False}} for i in accepted],
+    "outbounds": [{**nodes[i]["outbound"], "tag": f"out-{i}"} for i in accepted],
+    "routing": {"rules": [{"type": "field", "inboundTag": [f"in-{i}"], "outboundTag": f"out-{i}"} for i in accepted]},
+  }
+  path = private / ".vpn_verify.json"
+  atomic_write(path, json.dumps(config).encode())
+  proc = None
+  try:
+    proc = popen([str(binary), "run", "-c", str(path)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                 stderr=subprocess.DEVNULL, preexec_fn=_background_priority)
+    is_ready = ready or (lambda port: _tcp_ms("127.0.0.1", port, 0.5) is not None)
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline and not is_ready(base_port + accepted[0]):
+      time.sleep(0.2)
+    with ThreadPoolExecutor(max_workers=VERIFY_WORKERS) as pool:
+      times = list(pool.map(lambda i: probe(base_port + i, timeout), accepted))
+  finally:
+    if proc is not None:
+      proc.terminate()
+      try:
+        proc.wait(timeout=5)
+      except subprocess.TimeoutExpired:
+        proc.kill()
+    path.unlink(missing_ok=True)
+  return [i for ms, i in sorted((ms, i) for ms, i in zip(times, accepted, strict=True) if ms is not None)]
+
+
 class Refresher:
   """Keeps the subscription fresh and ranked in a background thread while the channel needs it.
 
@@ -537,12 +601,12 @@ class Refresher:
   list takes effect the next time a helper starts; a working tunnel is never cut for it (Xray
   already switches between the kept servers on its own).
   """
-  def __init__(self, private: Path, *, socks_port=None, fetcher=fetch, ranker=None, checker=check_with_xray,
+  def __init__(self, private: Path, *, socks_port=None, fetcher=fetch, ranker=None, checker=None,
                clock=time.time, thread_factory=None):  # noqa: TID251 -- persisted timestamps
     self.private, self._socks_port = private, socks_port
     self._fetch, self._clock = fetcher, clock
-    self._rank = ranker or (lambda nodes: rank(nodes, keep=2 * RANK_KEEP))  # spares for servers Xray refuses
-    self._check = checker
+    self._rank = ranker or (lambda nodes: rank(nodes, keep=VERIFY_CANDIDATES))  # spares for servers that do not work
+    self._check = checker or verify_with_xray
     self._thread_factory = thread_factory or (lambda target: threading.Thread(target=target, name="vpn-sub", daemon=True))
     self._thread = None
     self._next_try = 0.
@@ -604,8 +668,14 @@ class Refresher:
           return
     nodes = parse_links(state.get("links", []))
     ranked = self._rank(nodes)
-    valid = self._check([nodes[i] for i in ranked], self.private)
-    state["ranked"], state["ranked_at"] = [ranked[j] for j in valid][:RANK_KEEP], self._clock()
+    working = self._check([nodes[i] for i in ranked], self.private)
+    if working:
+      state["ranked"] = [ranked[j] for j in working][:RANK_KEEP]
+      if state.get("error") == "no_working_servers":
+        state["error"] = None
+    else:  # nothing carried traffic (no internet, whitelists): keep the reachable ones and say so
+      state["ranked"], state["error"] = ranked[:RANK_KEEP], "no_working_servers"
+    state["ranked_at"] = self._clock()
     self._save(state)
 
   def _save(self, state: dict) -> None:
