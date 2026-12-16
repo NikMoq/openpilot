@@ -2145,6 +2145,12 @@ Reboot Required.</source>
         <source>SUNNYLINK</source>
         <translation>SUNNYLINK</translation>
     </message>
+    <message><source>SERVER</source><translation>СЕРВЕР</translation></message>
+    <message><source>OFF</source><translation>ВЫКЛ.</translation></message>
+    <message><source>SEARCH</source><translation>ПОИСК</translation></message>
+    <message><source>NO NETWORK</source><translation>НЕТ СЕТИ</translation></message>
+    <message><source>READY</source><translation>ГОТОВ</translation></message>
+    <message><source>VPN</source><translation>VPN</translation></message>
 </context>
 <context>
     <name>SlcSettings</name>
@@ -2579,8 +2585,8 @@ Reboot Required.</source>
         <translation>Н/Д</translation>
     </message>
     <message>
-        <source>This is the master switch, it will allow you to cutoff any sunnylink requests should you want to do that.</source>
-        <translation>Главный выключатель: позволяет прекратить все запросы sunnylink.</translation>
+        <source>Master switch for all sunnylink activity. Keep it OFF on unofficial devices (comma 3 clones such as Mr.One): sunnylink cannot register there and its background service only wastes memory.</source>
+        <translation>Главный выключатель всей активности sunnylink. На неофициальных устройствах (клоны comma 3, например Mr.One) держите выключенным: sunnylink там не регистрируется, а фоновая служба только тратит память.</translation>
     </message>
     <message>
         <source>🎉Welcome back! We&apos;re excited to see you&apos;ve enabled sunnylink again! 🚀</source>
@@ -3759,6 +3765,101 @@ This only toggles the visibility of the controls; it does not toggle the actual 
     <message><source>View the error log for sunnypilot crashes.</source><translation>Просмотр журнала ошибок при сбоях sunnypilot.</translation></message>
     <message><source>When toggled on, this creates a prebuilt file to allow accelerated boot times. When toggled off, it immediately removes the prebuilt file so compilation of locally edited cpp files can be made. &lt;br&gt;&lt;br&gt;&lt;b&gt;To edit C++ files locally on device, you MUST first turn off this toggle so the changes can recompile.&lt;/b&gt;</source><translation>При включении создаётся файл prebuilt для ускорения загрузки. При выключении он сразу удаляется, чтобы можно было скомпилировать изменённые локальные файлы C++. &lt;br&gt;&lt;br&gt;&lt;b&gt;Перед редактированием файлов C++ на устройстве ОБЯЗАТЕЛЬНО отключите этот параметр, чтобы изменения могли скомпилироваться.&lt;/b&gt;</translation></message>
     <message><source>Quickboot mode requires updates to be disabled.&lt;br&gt;Enable 'Disable Updates' in the Software panel first.</source><translation>Для быстрой загрузки необходимо отключить обновления.&lt;br&gt;Сначала включите «Отключить обновления» в разделе «ПО».</translation></message>
+    <message><source>Remote access</source><translation>Удалённый доступ</translation></message>
+    <message><source>ENABLE</source><translation>ВКЛЮЧИТЬ</translation></message>
+    <message><source>TURN OFF</source><translation>ВЫКЛЮЧИТЬ</translation></message>
+    <message><source>SSH access to this device through your own relay server, resistant to DPI and blocking. Set it up once with diagctl setup (docs/REMOTE_DIAG.md). The channel turns itself off when the selected time ends.</source><translation>SSH-доступ к устройству через ваш собственный сервер-ретранслятор, устойчивый к DPI и блокировкам. Настраивается один раз командой diagctl setup (docs/REMOTE_DIAG.md). Канал выключается сам, когда выбранное время истекает.</translation></message>
+    <message><source>Turn off remote access now?</source><translation>Выключить удалённый доступ сейчас?</translation></message>
+    <message><source>Turn Off</source><translation>Выключить</translation></message>
+    <message><source>1 hour</source><translation>1 час</translation></message>
+    <message><source>4 hours</source><translation>4 часа</translation></message>
+    <message><source>24 hours</source><translation>24 часа</translation></message>
+    <message><source>Enable remote access for</source><translation>Включить удалённый доступ на</translation></message>
+    <message><source>Relay server</source><translation>Сервер</translation></message>
+    <message><source>Transports are tried in order: VLESS Reality, Hysteria2, XHTTP, gRPC, WebSocket, Shadowsocks-2022, CDN, plain SSH.</source><translation>Транспорты перебираются по порядку: VLESS Reality, Hysteria2, XHTTP, gRPC, WebSocket, Shadowsocks-2022, CDN, обычный SSH.</translation></message>
+    <message><source>Updates (GitHub)</source><translation>Обновления (GitHub)</translation></message>
+    <message><source>In restricted regions updates can be downloaded through the relay: diagctl route updates direct|bridge|auto.</source><translation>В регионах с ограничениями обновления можно загружать через сервер: diagctl route updates direct|bridge|auto.</translation></message>
+    <message><source>OSM maps</source><translation>Карты OSM</translation></message>
+    <message><source>In restricted regions OSM maps can be downloaded through the relay: diagctl route osm direct|bridge|auto.</source><translation>В регионах с ограничениями карты OSM можно загружать через сервер: diagctl route osm direct|bridge|auto.</translation></message>
+    <message><source>connected</source><translation>подключено</translation></message>
+    <message><source>connecting</source><translation>подключение</translation></message>
+    <message><source>retrying</source><translation>повтор</translation></message>
+    <message><source>no device key</source><translation>нет ключа устройства</translation></message>
+    <message><source>configuration error</source><translation>ошибка настроек</translation></message>
+    <message><source>off</source><translation>выключен</translation></message>
+    <message><source>via bridge</source><translation>через мост</translation></message>
+    <message><source>direct</source><translation>напрямую</translation></message>
+    <message><source>not set up</source><translation>не настроен</translation></message>
+    <message><source>always on</source><translation>всегда включён</translation></message>
+    <message><source>%1 h %2 min left</source><translation>осталось %1 ч %2 мин</translation></message>
+    <message><source>%1 min left</source><translation>осталось %1 мин</translation></message>
+    <message><source>routes: %1</source><translation>маршрутов: %1</translation></message>
+    <message><source>bridge down</source><translation>мост недоступен</translation></message>
+    <message><source>Set up by QR</source><translation>Настроить по QR</translation></message>
+    <message><source>SCAN</source><translation>ОТКРЫТЬ</translation></message>
+    <message><source>Show the QR code printed by setup_relay.sh export --qr to the driver camera. The settings are applied only after you confirm them. Available while the car is off.</source><translation>Покажите камере салона QR-код из setup_relay.sh export --qr. Настройки применяются только после вашего подтверждения. Доступно, пока машина заглушена.</translation></message>
+    <message><source>Device key</source><translation>Ключ устройства</translation></message>
+    <message><source>SHOW</source><translation>ПОКАЗАТЬ</translation></message>
+    <message><source>Shows the setup_relay.sh add-device command with this device's key as a QR code for your phone.</source><translation>Показывает команду setup_relay.sh add-device с ключом этого устройства в виде QR-кода для телефона.</translation></message>
+    <message><source>Access to this device from your computer through your own server. Set it up with the server QR code below; a VPN QR code adds a way around operator whitelists. When it is not always on, it turns itself off after the selected time.</source><translation>Доступ к устройству с вашего компьютера через ваш собственный сервер. Настраивается QR-кодом сервера ниже; QR-код VPN добавляет обход белых списков оператора. Если доступ не постоянный, он выключится сам по истечении выбранного времени.</translation></message>
+    <message><source>How the device reaches your server right now. It picks the way by itself: through the VPN first, then directly (Reality, Hysteria2, XHTTP, gRPC, WebSocket, Shadowsocks, plain SSH).</source><translation>Как устройство сейчас связано с сервером. Способ выбирается сам: сначала через VPN, затем напрямую (Reality, Hysteria2, XHTTP, gRPC, WebSocket, Shadowsocks, обычный SSH).</translation></message>
+    <message><source>VPN</source><translation>VPN</translation></message>
+    <message><source>SETTINGS</source><translation>НАСТРОИТЬ</translation></message>
+    <message><source>Servers of your VPN subscription. The device checks them by itself and uses the fastest one that works. The list is downloaded again from the VPN service every few hours; nothing runs while there is no internet.</source><translation>Серверы вашей VPN-подписки. Устройство само проверяет их и использует самый быстрый рабочий. Список заново загружается у VPN-сервиса раз в несколько часов; без интернета ничего не работает.</translation></message>
+    <message><source>Update the server list every %1 h</source><translation>Обновлять список серверов раз в %1 ч</translation></message>
+    <message><source>Update the server list now</source><translation>Обновить список серверов сейчас</translation></message>
+    <message><source>VPN servers</source><translation>Серверы VPN</translation></message>
+    <message><source>Server QR code</source><translation>QR-код сервера</translation></message>
+    <message><source>Show the QR code of your server to the driver camera. The settings are applied only after you confirm them. Available while the car is off.</source><translation>Покажите камере салона QR-код вашего сервера. Настройки применяются только после вашего подтверждения. Доступно, пока машина заглушена.</translation></message>
+    <message><source>VPN QR code</source><translation>QR-код VPN</translation></message>
+    <message><source>Show the QR code of your VPN subscription (the one the VPN service shows for its apps) to the driver camera. Available while the car is off.</source><translation>Покажите камере салона QR-код вашей VPN-подписки (тот, что VPN-сервис показывает для своих приложений). Доступно, пока машина заглушена.</translation></message>
+    <message><source>CHANGE</source><translation>ИЗМЕНИТЬ</translation></message>
+    <message><source>How updates are downloaded: directly, through the VPN, through your server, or automatically (through them when they work, otherwise directly).</source><translation>Как загружаются обновления: напрямую, через VPN, через ваш сервер или автоматически (через них, когда они работают, иначе напрямую).</translation></message>
+    <message><source>How OSM maps are downloaded: directly, through the VPN, through your server, or automatically.</source><translation>Как загружаются карты OSM: напрямую, через VPN, через ваш сервер или автоматически.</translation></message>
+    <message><source>Direct</source><translation>Напрямую</translation></message>
+    <message><source>Through VPN</source><translation>Через VPN</translation></message>
+    <message><source>Through server</source><translation>Через сервер</translation></message>
+    <message><source>Auto</source><translation>Авто</translation></message>
+    <message><source>no internet</source><translation>нет интернета</translation></message>
+    <message><source>through VPN</source><translation>через VPN</translation></message>
+    <message><source>not set</source><translation>не задан</translation></message>
+    <message><source>%1 servers, %2 selected</source><translation>серверов: %1, отобрано: %2</translation></message>
+    <message><source>in use</source><translation>используется</translation></message>
+    <message><source>error: %1</source><translation>ошибка: %1</translation></message>
+    <message><source>checking servers</source><translation>проверка серверов</translation></message>
+    <message><source>waiting for the channel</source><translation>ждёт канала</translation></message>
+    <message><source>through server</source><translation>через сервер</translation></message>
+    <message><source>unavailable</source><translation>недоступно</translation></message>
+    <message><source>auto</source><translation>авто</translation></message>
+</context>
+
+<context>
+    <name>DiagQr</name>
+    <message><source>Set up by QR code</source><translation>Настройка по QR-коду</translation></message>
+    <message><source>Cancel</source><translation>Отмена</translation></message>
+    <message><source>Apply</source><translation>Применить</translation></message>
+    <message><source>Applying…</source><translation>Применяю…</translation></message>
+    <message><source>Server found: %1 (%2)</source><translation>Найден сервер: %1 (%2)</translation></message>
+    <message><source>Routes: %1 — %2.</source><translation>Маршрутов: %1 — %2.</translation></message>
+    <message><source>The remote access channel will stay on while the device runs. Apply these settings?</source><translation>Канал удалённого доступа будет включён всё время, пока устройство работает. Применить эти настройки?</translation></message>
+    <message><source>Settings applied. Routes: %1</source><translation>Настройки применены. Маршрутов: %1</translation></message>
+    <message><source>Scan this code with your phone and run the command on the server:</source><translation>Отсканируйте этот код телефоном и выполните команду на сервере:</translation></message>
+    <message><source>Done</source><translation>Готово</translation></message>
+    <message><source>This QR code does not contain relay settings.</source><translation>В этом QR-коде нет настроек сервера.</translation></message>
+    <message><source>Could not apply the settings.</source><translation>Не удалось применить настройки.</translation></message>
+    <message><source>Show the QR code from &quot;setup_relay.sh export --qr&quot; to the driver camera.</source><translation>Покажите камере салона QR-код из «setup_relay.sh export --qr».</translation></message>
+    <message><source>Hold the phone 15–30 cm from the camera with the screen at full brightness and keep the whole code in view.</source><translation>Держите телефон в 15–30 см от камеры, яркость экрана максимальная, код целиком в кадре.</translation></message>
+    <message><source>Scanning stopped.</source><translation>Сканирование остановлено.</translation></message>
+    <message><source>QR setup works only while the car is off.</source><translation>Настройка по QR работает только при заглушенной машине.</translation></message>
+    <message><source>Starting the camera…</source><translation>Запуск камеры…</translation></message>
+    <message><source>Device key</source><translation>Ключ устройства</translation></message>
+    <message><source>Scan with your phone and run on the relay server. The key only allows holding the tunnel to one port.</source><translation>Отсканируйте телефоном и выполните на сервере. Ключ позволяет только держать туннель на одном порту.</translation></message>
+    <message><source>VPN QR code</source><translation>QR-код VPN</translation></message>
+    <message><source>Server QR code</source><translation>QR-код сервера</translation></message>
+    <message><source>VPN subscription found (%1)</source><translation>Найдена VPN-подписка (%1)</translation></message>
+    <message><source>The device will pick the fastest working VPN server by itself. Apply?</source><translation>Устройство само выберет самый быстрый рабочий сервер VPN. Применить?</translation></message>
+    <message><source>Show the QR code of your VPN subscription to the driver camera.</source><translation>Покажите камере салона QR-код вашей VPN-подписки.</translation></message>
+    <message><source>Show the QR code of your server to the driver camera.</source><translation>Покажите камере салона QR-код вашего сервера.</translation></message>
 </context>
 
 <context>
@@ -4064,10 +4165,6 @@ Data</source><translation>Авто +
         <translation>Нужны ICBM и режим «Помощь». Управление можно отменить или изменить кнопками на руле.</translation>
     </message>
     <message>
-        <source>Database Source</source>
-        <translation>Источник базы</translation>
-    </message>
-    <message>
         <source>EDIT</source>
         <translation>ИЗМЕНИТЬ</translation>
     </message>
@@ -4113,6 +4210,73 @@ Default: %1. Custom HTTPS sources do not use the backup. Source and direction da
     <message><source>+%1 km/h</source><translation>+%1 км/ч</translation></message>
     <message><source>Add this offset to the camera limit for automatic camera speed control, up to your selected cruise speed. Always stored in km/h.</source><translation>Прибавлять это значение к ограничению у камеры при автоматическом управлении скоростью, не превышая заданную скорость круиза. Значение всегда хранится в км/ч.</translation></message>
     <message><source>Camera Speed Offset</source><translation>Нештрафуемый лимит</translation></message>
+    <message>
+        <source>Custom database URL</source>
+        <translation>Своя база по URL</translation>
+    </message>
+    <message>
+        <source>Waze</source>
+        <translation>Waze</translation>
+    </message>
+    <message>
+        <source>Road cameras, portable cameras, police reports, and speed limits.</source>
+        <translation>Дорожные камеры, треноги, полицейские посты и ограничения скорости.</translation>
+    </message>
+    <message>
+        <source>Waze Status</source>
+        <translation>Состояние Waze</translation>
+    </message>
+    <message>
+        <source>Yandex Navigator</source>
+        <translation>Яндекс.Навигатор</translation>
+    </message>
+    <message>
+        <source>Yandex Status</source>
+        <translation>Состояние Яндекса</translation>
+    </message>
+    <message>
+        <source>Speed cameras, mobile cameras, and police posts.</source>
+        <translation>Камеры контроля скорости, мобильные камеры и полицейские посты.</translation>
+    </message>
+    <message>
+        <source>Waiting for direction</source>
+        <translation>Ожидание направления</translation>
+    </message>
+    <message>
+        <source>Source unavailable</source>
+        <translation>Источник недоступен</translation>
+    </message>
+    <message>
+        <source>Connected</source>
+        <translation>Подключено</translation>
+    </message>
+    <message>
+        <source>Some data could not be updated</source>
+        <translation>Часть данных не обновлена</translation>
+    </message>
+    <message>
+        <source>Updating</source>
+        <translation>Обновление</translation>
+    </message>
+    <message>
+        <source>Waiting for GPS</source>
+        <translation>Ожидание GPS</translation>
+    </message>
+    <message>
+        <source>Update failed</source>
+        <translation>Не удалось обновить</translation>
+    </message>
+    <message>
+        <source>%1 events</source>
+        <translation>Событий: %1</translation>
+    </message>
+    <message><source>Yandex API key</source><translation>Ключ Яндекса</translation></message>
+    <message><source>Paste your own Yandex key to connect this source.</source><translation>Вставьте свой ключ Яндекса для подключения источника.</translation></message>
+    <message><source>Paste your own Yandex key.</source><translation>Вставьте свой ключ Яндекса.</translation></message>
+    <message><source>Enter a valid Yandex key.</source><translation>Введите корректный ключ Яндекса.</translation></message>
+    <message><source>Could not save the key. Yandex setup is unavailable.</source><translation>Не удалось сохранить ключ. Настройка Яндекса недоступна.</translation></message>
+    <message><source>Configured</source><translation>Настроен</translation></message>
+    <message><source>Not configured</source><translation>Не настроен</translation></message>
 </context>
 
 <context>

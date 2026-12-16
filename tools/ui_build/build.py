@@ -98,8 +98,11 @@ def main():
   parser.add_argument("--device", action="store_true", help="Build for the Comma ARM64 hardware APIs")
   parser.add_argument("--sysroot", type=Path, help="ARM64 sysroot for native host cross-compilation")
   parser.add_argument("--vendor-libs", type=Path, help="Read-only copy of the device's EGL/GLES libraries for ABI-compatible linking")
+  parser.add_argument("--preview-main", type=Path, help="Host-only: link this main() instead of selfdrive/ui/main.cc (screenshots)")
   parser.add_argument("-j", type=int, default=4)
   args = parser.parse_args()
+  if args.preview_main and args.device:
+    parser.error("--preview-main is a host-only screenshot harness")
   os.chdir(ROOT)
   if args.sysroot:
     repair_sysroot_links(args.sysroot)
@@ -155,6 +158,9 @@ def main():
                     and "/moc_" not in entry["file"] and "/tests/" not in entry["file"]})
   # Presentation helper is absent from the shipped compile database.
   sources.append("selfdrive/ui/qt/onroad/alerts_ru.cpp")
+  if args.preview_main:
+    sources.remove("selfdrive/ui/main.cc")
+    sources.append(args.preview_main.as_posix())
   sources += ["common/" + name + ".cc" for name in ("params", "swaglog", "util", "watchdog", "ratekeeper", "clutil")]
   sources += ["common/transformations/orientation.cc", "common/transformations/coordinates.cc",
               "cereal/messaging/socketmaster.cc", "third_party/json11/json11.cpp", "third_party/qrcode/QrCode.cc"]
@@ -242,7 +248,7 @@ def main():
     target = build / "obj" / (source.replace("/", "_").replace("\\", "_") + ".o")
     objects.append(str(target))
     ninja.append(f"build {target}: cxx {source} | {pch}")
-  target = build / "ui"
+  target = build / (args.preview_main.stem if args.preview_main else "ui")
   ninja += [f"build {target}: link " + " ".join(objects), f"default {target}"]
   manifest = build / "build.ninja"
   manifest.write_text("\n".join(ninja) + "\n")
