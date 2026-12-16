@@ -545,3 +545,11 @@ def test_real_traffic_check_with_real_xray(tmp_path):
   from pathlib import Path
   nodes = [{"name": "direct", "outbound": {"protocol": "freedom"}}, {"name": "dead", "outbound": {"protocol": "blackhole"}}]
   assert subscription.verify_with_xray(nodes, tmp_path, binary=Path(os.environ["XRAY_TEST_BINARY"])) == [0]
+
+
+def test_parsed_nodes_cache_matches_parse_links():
+  for links in (GOOD + SKIPPED, GOOD[:3], [], GOOD[:3] + [None, 5], GOOD + SKIPPED):
+    assert subscription.parsed_nodes(links) == subscription.parse_links([x for x in links if isinstance(x, str)])
+  first = subscription.parsed_nodes(list(GOOD))
+  assert subscription.parsed_nodes(list(GOOD)) is first  # same list again: not parsed anew
+  assert subscription.candidates({"links": GOOD, "ranked": [2, 0]}) == [subscription.parse_links(GOOD)[i] for i in (2, 0)]

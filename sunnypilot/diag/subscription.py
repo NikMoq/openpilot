@@ -339,9 +339,9 @@ _parsed: dict = {}
 
 def parsed_nodes(links: list) -> list[dict]:
   """parse_links with a one-entry cache: hundreds of links are parsed once per subscription, not every call."""
-  key = hash(tuple(link for link in links if isinstance(link, str)))
+  key = tuple(link for link in links if isinstance(link, str))
   if _parsed.get("key") != key:
-    _parsed.update(key=key, nodes=parse_links([link for link in links if isinstance(link, str)]))
+    _parsed.update(key=key, nodes=parse_links(list(key)))
   return _parsed["nodes"]
 
 

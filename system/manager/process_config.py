@@ -23,7 +23,9 @@ diag_session_active = SessionGate()
 # Offroad and the «Настроить по QR» screen is open: driver camera + QR scanner.
 diag_qr_scan = QrScanGate()
 _OSM_ENV = osm_env_path()
-MAPD_LAUNCH = f"set -a; [ -r '{_OSM_ENV}' ] && . '{_OSM_ENV}'; set +a; exec {MAPD_PATH} > /dev/null 2>&1"
+# mapd reads the OSM proxy only at start; the wrapper restarts it when diagd changes the route (e.g. a minute after boot).
+_RUN_MAPD = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "sunnypilot", "mapd", "run_mapd.sh")
+MAPD_LAUNCH = ["bash", os.path.normpath(_RUN_MAPD), str(_OSM_ENV), str(MAPD_PATH)]
 
 def driverview(started: bool, params: Params, CP: car.CarParams) -> bool:
   return started or params.get_bool("IsDriverViewEnabled")
@@ -204,7 +206,7 @@ procs += [
   # mapd
   # OSM downloads may be routed through the diag bridge (diagctl route osm ...); the
   # environment file is empty or absent for direct downloads.
-  NativeProcess("mapd", Paths.mapd_root(), ["bash", "-c", MAPD_LAUNCH], mapd_ready),
+  NativeProcess("mapd", Paths.mapd_root(), MAPD_LAUNCH, mapd_ready),
   PythonProcess("mapd_manager", "sunnypilot.mapd.mapd_manager", always_run),
 
   # locationd
