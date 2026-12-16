@@ -152,7 +152,7 @@ static bool volkswagen_pq_tx_hook(const CANPacket_t *msg) {
     .max_rt_delta = 113,             // 6 max rate up * 50Hz send rate * 250000 RT interval / 1000000 = 75 ; 125 * 1.5 for safety pad = 113
     .max_rate_up = 6,                // 3.0 Nm/s RoC limit (EPS rack has own soft-limit of 5.0 Nm/s)
     .max_rate_down = 33,             // min. release step on driver override: 10 Nm -> 0 in 0.6 s
-    .driver_torque_multiplier = 8,   // 0 command at 0.8 + 10/8 = 2.05 Nm opposing driver torque
+    .driver_torque_multiplier = 10,  // 0 command at 0.8 + 10/10 = 1.8 Nm opposing driver torque, as stock 300/3
     .driver_torque_allowance = 80,
     .type = TorqueDriverLimited,
   };

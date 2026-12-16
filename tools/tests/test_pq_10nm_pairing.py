@@ -45,7 +45,7 @@ def test_shipped_image_matches_the_manifest():
 
 def test_image_limits_are_the_10nm_pairing():
   assert image_limits() == {"max_torque": 1000, "max_rate_up": 6, "max_rate_down": 33, "max_rt_delta": 113,
-                            "type": 1, "driver_torque_allowance": 80, "driver_torque_multiplier": 8}
+                            "type": 1, "driver_torque_allowance": 80, "driver_torque_multiplier": 10}
 
 
 def test_panda_source_matches_the_image():
@@ -63,5 +63,5 @@ def test_controller_never_asks_more_than_the_panda_allows():
   assert ctrl["STEER_DRIVER_ALLOWANCE"] == image["driver_torque_allowance"]
   assert ctrl["STEER_DRIVER_MULTIPLIER"] == image["driver_torque_multiplier"]
   assert ctrl["STEER_DRIVER_FACTOR"] == 1
-  # opposing driver torque that zeroes the command stays ~2 Nm, as 1.8 Nm with the stock 300/3 pair
-  assert 180 <= image["driver_torque_allowance"] + image["max_torque"] / image["driver_torque_multiplier"] <= 210
+  # opposing driver torque that zeroes the command is the stock 1.8 Nm (stock pair 300/3: 80 + 100)
+  assert image["driver_torque_allowance"] + image["max_torque"] / image["driver_torque_multiplier"] == 180

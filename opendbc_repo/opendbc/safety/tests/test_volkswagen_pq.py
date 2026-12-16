@@ -30,7 +30,7 @@ class TestVolkswagenPqSafetyBase(common.PandaCarSafetyTest, common.DriverTorqueS
   MAX_RT_DELTA = 113
 
   DRIVER_TORQUE_ALLOWANCE = 80
-  DRIVER_TORQUE_FACTOR = 8
+  DRIVER_TORQUE_FACTOR = 10
 
   def _set_prev_torque(self, t):
     self.safety.set_desired_torque_last(t)
