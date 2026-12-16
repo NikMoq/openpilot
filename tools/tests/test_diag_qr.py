@@ -242,12 +242,13 @@ def test_gate_follows_the_ui_request(tmp_path):
 
 def test_scanner_shows_summary_and_applies_only_after_confirmation(scan_root):
   payload = qrformat.encode(export(cdn="cdn.example.com"))
-  decode, calls = fake_decoder([[], [b"garbage"], [payload], [payload]])
+  decode, calls = fake_decoder([[], [], [b"garbage"], [payload], [payload]])  # frame 1: half + full; then half finds
   scanner = qrscan.Scanner(scan_root, decode=decode, clock=lambda: 1_800_000_000.0)
   frame = np.zeros((1208, 1928), np.uint8)
   scanner.on_frame(frame)
   assert json.loads(qrgate.state_path(scan_root).read_text())["state"] == "scanning"
-  assert calls[0][1][0] is not None and calls[0][2] == qrscan.FRAME_TIME_BUDGET_S  # fisheye model for the driver camera
+  assert calls[0][0] == (604, 964) and calls[0][1][0] is not None and calls[0][2] == qrscan.HALF_TIME_BUDGET_S  # fast half-res try
+  assert calls[1][0] == (1208, 1928) and calls[1][1][0] is not None and calls[1][2] == qrscan.FRAME_TIME_BUDGET_S  # then full res
   scanner.on_frame(frame)
   assert json.loads(qrgate.state_path(scan_root).read_text())["state"] == "invalid"
   scanner.on_frame(frame)
@@ -275,7 +276,7 @@ def test_scanner_shows_summary_and_applies_only_after_confirmation(scan_root):
   audit = (scan_root / "audit.jsonl").read_text()
   assert '"qr_scanned"' in audit and '"qr_applied"' in audit and '"source":"qr"' in audit
   scanner.on_frame(frame)  # done: no more decoding
-  assert len(calls) == 4
+  assert len(calls) == 5
 
 
 def test_qr_import_adds_to_an_existing_setup(scan_root):
@@ -325,7 +326,7 @@ def test_run_loop_reads_frames_until_the_screen_closes(scan_root):
     qrscan.run(scan_root, client_factory=Client, gate=gate, sleep=lambda s: None, background=False)
   finally:
     qrscan.qrdecode.decode = original
-  assert decoded == [(1208, 1928)] * 2
+  assert decoded == [(604, 964)] * 2  # the half-resolution try already found it
   assert json.loads(qrgate.state_path(scan_root).read_text())["state"] == "stopped"
   assert not qrgate.pending_path(scan_root).exists() and not qrscan.preview_path(scan_root).exists()
 

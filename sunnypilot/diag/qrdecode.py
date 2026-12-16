@@ -478,7 +478,7 @@ class Lens:
 
 # common/transformations/camera.py: driver camera = fisheye with f=567 at 1928x1208 (AR0231/OX03C10)
 # and 567*3/4 at 1344x760 (OS04C10). The value is approximate, so decoding also tries without it.
-_DRIVER_FOCAL = {(1928, 1208): 567.0, (1344, 760): 567.0 / 4 * 3}
+_DRIVER_FOCAL = {(1928, 1208): 567.0, (1344, 760): 567.0 / 4 * 3, (964, 604): 567.0 / 2}  # + half-resolution scan
 
 
 def driver_camera_lens(width: int, height: int) -> Lens | None:

@@ -29,7 +29,10 @@ from openpilot.sunnypilot.diag.config import ConfigError, atomic_write, diag_roo
 from openpilot.sunnypilot.diag.qrgate import QrScanGate, confirm_path, pending_path, qr_dir, state_path
 from openpilot.sunnypilot.diag.session import audit
 
-FRAME_TIME_BUDGET_S = 2.0  # per frame; the next frame is a fresh chance anyway
+# Per frame: a fast try on the half-resolution frame (4x fewer pixels; a code that fills a good part of the view
+# decodes in ~0.3 s), then the full frame for small or distant codes. Generous: a 4-core clone is ~3x slower than a PC.
+HALF_TIME_BUDGET_S = 3.0
+FRAME_TIME_BUDGET_S = 6.0
 DEFAULT_REMOTE_PORT = 22001
 PREVIEW_STEP = 4  # 1928x1208 -> 482x302
 PREVIEW_EVERY_S = 0.25  # smooth enough to aim the phone; decoding runs separately
@@ -49,6 +52,13 @@ def write_preview(root: Path, gray: np.ndarray) -> None:
   with open(os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb") as stream:
     stream.write(b"P5\n%d %d\n255\n" % (small.shape[1], small.shape[0]) + small.tobytes())
   os.replace(temporary, path)
+
+
+def half_resolution(gray: np.ndarray) -> np.ndarray:
+  """2x2 box average (keeps the modules' contrast better than skipping pixels)."""
+  h, w = gray.shape[0] // 2 * 2, gray.shape[1] // 2 * 2
+  g = gray[:h, :w].astype(np.uint16)
+  return ((g[0::2, 0::2] + g[1::2, 0::2] + g[0::2, 1::2] + g[1::2, 1::2] + 2) // 4).astype(np.uint8)
 
 
 def gray_from_buf(buf) -> np.ndarray:
@@ -87,9 +97,13 @@ class Scanner:
   def on_frame(self, gray: np.ndarray) -> None:
     if self.done:
       return
-    lens = qrdecode.driver_camera_lens(gray.shape[1], gray.shape[0])
     decode = self._decode or qrdecode.decode
-    payloads = decode(gray, lenses=(lens, None) if lens else (None,), time_budget=FRAME_TIME_BUDGET_S)
+    half = half_resolution(gray)
+    half_lens = qrdecode.driver_camera_lens(half.shape[1], half.shape[0])
+    payloads = decode(half, lenses=(half_lens,) if half_lens else (None,), time_budget=HALF_TIME_BUDGET_S)
+    if not payloads:
+      lens = qrdecode.driver_camera_lens(gray.shape[1], gray.shape[0])
+      payloads = decode(gray, lenses=(lens, None) if lens else (None,), time_budget=FRAME_TIME_BUDGET_S)
     with self.lock:
       if self.done:
         return
