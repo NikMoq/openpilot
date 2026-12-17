@@ -138,8 +138,11 @@ def and_(*fns):
 procs = [
   DaemonProcess("manage_athenad", "system.athena.manage_athenad", "AthenadPid", should_run=comma_connect),
 
-  #NativeProcess("loggerd", "system/loggerd", ["./loggerd"], logging),
-  NativeProcess("encoderd", "system/loggerd", ["./encoderd"], only_onroad),
+  # Full drive logs (rlog/qlog) for tuning and the Caddy NNLC model; no video (encoderd off):
+  # ~9 MB/min instead of ~160, hours of offline storage, less CPU and heat. carState then has
+  # 15/15 msgq readers (feedbackd no longer subscribes) - do not add carState readers.
+  NativeProcess("loggerd", "system/loggerd", ["./loggerd"], logging),
+  #NativeProcess("encoderd", "system/loggerd", ["./encoderd"], only_onroad),
   NativeProcess("stream_encoderd", "system/loggerd", ["./encoderd", "--stream"], notcar),
   PythonProcess("logmessaged", "system.logmessaged", always_run),
 
@@ -218,6 +221,8 @@ procs += [
 
   # Owner remote diagnostics/administration: runs only during an explicitly enabled, time-limited session.
   PythonProcess("diagd", "sunnypilot.diag.diagd", diag_session_active),
+  # The prebuilt loggerd predates customReserved10/11 (Panda ICBM status/requests): record them separately.
+  PythonProcess("icbm_logd", "sunnypilot.diag.icbm_logd", only_onroad),
   PythonProcess("diag_qrscan", "sunnypilot.diag.qrscan", diag_qr_scan),
 ]
 

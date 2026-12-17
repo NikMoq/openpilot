@@ -101,7 +101,7 @@ def test_no_blind_retry_for_unusable_feedback_even_after_deadline(kind):
   assert update(s, 16, speed=79, target=130) is None
 
 
-@pytest.mark.parametrize("change", [dict(target=130), dict(unit="mph"), dict(unit="unknown"),
+@pytest.mark.parametrize("change", [dict(unit="mph"), dict(unit="unknown"),
                                    dict(ready=False), dict(active=False), dict(target_fresh=False)])
 def test_invalidation_does_not_fake_firmware_cancellation(change):
   s = scheduler()
@@ -289,3 +289,10 @@ def test_unconfirmed_release_times_out_without_another_selection(missing):
     assert s.update(now=now, target=130, speed_unit="kph", ready=True, active=True, target_fresh=True,
                     feedback=StockFeedback(90, now, True), release=release) is None
   assert s.state == State.BLOCKED and s.pending is None and s.unresolved is issued
+
+
+def test_moving_target_keeps_the_issued_step_and_its_feedback_bound():
+  s = scheduler()
+  issued = update(s, 0)
+  assert update(s, 1, target=130) is None and update(s, 2, target=60) is None
+  assert s.pending is issued and s.state != State.BLOCKED and issued.target == 79

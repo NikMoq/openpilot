@@ -12,7 +12,9 @@ ButtonType = car.CarState.ButtonEvent.Type
 def main():
   params = Params()
   pm = messaging.PubMaster(['userBookmark', 'audioFeedback'])
-  sm = messaging.SubMaster(['rawAudioData', 'bookmarkButton', 'carState', 'selfdriveStateSP'])
+  # No carState: its LKAS-button branch below is disabled ("if False"), and carState has exactly 15
+  # msgq reader slots, all taken once loggerd runs (a 16th reader thrashes calibrationd/locationd).
+  sm = messaging.SubMaster(['rawAudioData', 'bookmarkButton', 'selfdriveStateSP'])
   should_record_audio = False
   block_num = 0
   waiting_for_release = False

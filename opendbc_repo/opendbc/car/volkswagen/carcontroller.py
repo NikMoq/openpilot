@@ -1,6 +1,7 @@
 import numpy as np
 from opendbc.can import CANPacker
 from opendbc.car import Bus, DT_CTRL, structs
+from opendbc.car.carlog import carlog
 from opendbc.car.lateral import apply_driver_steer_torque_limits
 from opendbc.car.common.conversions import Conversions as CV
 from opendbc.car.interfaces import CarControllerBase
@@ -23,6 +24,10 @@ class CarController(CarControllerBase, IntelligentCruiseButtonManagementInterfac
   ICBM_SETTLE_S = 0.08
   ICBM_ECHO_MAX_AGE_S = 0.5
   ICBM_MIN_KPH = 30
+  ICBM_BLOCK_RECOVERY_S = 1.0
+  ICBM_FIRMWARE_TERMINAL_STATES = (0, 3, 4, 6, 7)  # as pandad: no press queued or on the bus
+  ICBM_GRA_BUTTON_SIGNALS = ("GRA_Abbrechen", "GRA_Down_kurz", "GRA_Up_kurz", "GRA_Down_lang", "GRA_Up_lang",
+                             "GRA_Neu_Setzen", "GRA_Recall")
 
   def __init__(self, dbc_names, CP, CP_SP):
     CarControllerBase.__init__(self, dbc_names, CP, CP_SP)
@@ -40,16 +45,49 @@ class CarController(CarControllerBase, IntelligentCruiseButtonManagementInterfac
     self.hca_frame_same_torque = 0
     self.icbm_coordinator = None
     self.icbm_command = None
+    self.icbm_blocked_since = None
+    self.icbm_recoveries = 0
     if CP.flags & VolkswagenFlags.PQ:
-      self.icbm_coordinator = PQICBMCoordinator(
-        transaction_timeout_s=self.ICBM_TRANSACTION_TIMEOUT_S,
-        feedback_max_age_s=self.ICBM_FEEDBACK_MAX_AGE_S,
-        release_max_age_s=self.ICBM_RELEASE_MAX_AGE_S,
-        settle_s=self.ICBM_SETTLE_S,
-        echo_max_age_s=self.ICBM_ECHO_MAX_AGE_S,
-        native_bus=0,
-        returned_bus=130,
-      )
+      self.icbm_coordinator = self._new_icbm_coordinator()
+
+  def _new_icbm_coordinator(self):
+    return PQICBMCoordinator(
+      transaction_timeout_s=self.ICBM_TRANSACTION_TIMEOUT_S,
+      feedback_max_age_s=self.ICBM_FEEDBACK_MAX_AGE_S,
+      release_max_age_s=self.ICBM_RELEASE_MAX_AGE_S,
+      settle_s=self.ICBM_SETTLE_S,
+      echo_max_age_s=self.ICBM_ECHO_MAX_AGE_S,
+      native_bus=0,
+      returned_bus=130,
+    )
+
+  def _recover_blocked_icbm(self, now_s, CS, manual_button_pressed, paired_firmware, firmware_state, firmware_request_id):
+    """Leave a coordinator BLOCKED state once nothing can still be pressing.
+
+    The coordinator blocks on any unexplained observation (driver button during a step, a lost
+    echo, a stale record) and its own clearance needs an exact proof chain that often never comes
+    on the road: ICBM then stays dead until the next drive. Recovery here is not a blind retry:
+    it needs the paired Panda to report a terminal request state (no press queued or on the bus),
+    the native GRA stream idle (no driver button), and the block to have lasted ICBM_BLOCK_RECOVERY_S.
+    The fresh coordinator adopts the firmware's last request id before any new press.
+    """
+    reason = self.icbm_coordinator.blocked_reason
+    if not reason:
+      self.icbm_blocked_since = None
+      return
+    if self.icbm_blocked_since is None:
+      self.icbm_blocked_since = now_s
+      carlog.warning(f"ICBM blocked: {reason} (firmware request {firmware_request_id} state {firmware_state})")
+    gra = CS.gra_stock_values
+    native_idle = not manual_button_pressed and not any(gra.get(s, 0) for s in self.ICBM_GRA_BUTTON_SIGNALS)
+    firmware_idle = paired_firmware and firmware_state in self.ICBM_FIRMWARE_TERMINAL_STATES
+    if native_idle and firmware_idle and now_s - self.icbm_blocked_since >= self.ICBM_BLOCK_RECOVERY_S:
+      self.icbm_recoveries += 1
+      held = now_s - self.icbm_blocked_since
+      carlog.warning(f"ICBM recovered after {held:.1f} s blocked ({reason}), firmware request {firmware_request_id} " +
+                     f"state {firmware_state}, recovery #{self.icbm_recoveries}")
+      self.icbm_coordinator = self._new_icbm_coordinator()
+      self.icbm_blocked_since = None
 
   def update(self, CC, CC_SP, CS, now_nanos):
     actuators = CC.actuators
@@ -215,6 +253,7 @@ class CarController(CarControllerBase, IntelligentCruiseButtonManagementInterfac
         active=active, radar_fresh=radar_fresh, target_fresh=input_fresh,
         target_eligible=target_eligible, feedback=feedback, paired_firmware=paired_firmware,
         firmware_status=firmware_status)
+      self._recover_blocked_icbm(now_s, CS, manual_button_pressed, paired_firmware, firmware_state, firmware_request_id)
       pending = self.icbm_coordinator.transaction.pending
       if pending is not None:
         status_owns_request = (firmware_status_valid and firmware_signature_matched and firmware_protocol_valid

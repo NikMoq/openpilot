@@ -233,8 +233,9 @@ class PQICBMCoordinator:
     transport_allowed = (paired_firmware is True and ready is True and readiness_fresh is True
                          and active is True and radar_fresh is True and target_fresh is True)
     if press is not None:
-      if (target, speed_unit) != (press.target, press.speed_unit):
-        self._block("target_or_unit_replaced", now)
+      # A moving planner target does not abort the step in flight (see PQButtonTransaction.update).
+      if speed_unit != press.speed_unit:
+        self._block("unit_replaced", now)
         return None
       if not transport_allowed:
         self._block("pairing_readiness_or_eligibility_lost", now)

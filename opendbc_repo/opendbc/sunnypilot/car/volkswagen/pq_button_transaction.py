@@ -135,8 +135,12 @@ class PQButtonTransaction:
       if not eligible:
         self._block("readiness_or_input_lost", now)
         return None
-      if (target, speed_unit) != (self.pending.target, self.pending.speed_unit):
-        self._block("target_or_unit_replaced", now)
+      # One press is one stock step toward the target. The planner target moves every few
+      # frames (curve/map speed, 73 -> 76 -> 79 km/h within 0.1 s on the road); that must not
+      # abort a step already on the bus. The latched press.target still bounds the accepted
+      # feedback, and the next press uses the new target. A unit change does block.
+      if speed_unit != self.pending.speed_unit:
+        self._block("unit_replaced", now)
         return None
       if now >= self.pending.deadline:
         self._block("deadline_elapsed", now)
