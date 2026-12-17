@@ -417,3 +417,19 @@ def test_moving_planner_target_does_not_abort_the_step_in_flight():
   assert update(c, .01, target=130) is None
   assert update(c, .02, target=95) is None
   assert c.blocked_reason is None and c.transaction.pending is issued
+
+
+def test_firmware_completing_after_the_release_echo_is_not_a_conflicting_release():
+  # Road 17.12.2026 evening: 12 blocks "conflicting_release_timestamp". The release echo arrived while the
+  # Panda still reported the press in flight (state 1); the coordinator passed that echo as "not released"
+  # and a frame later, with state 3, as "released" - same timestamp, opposite value.
+  c = coordinator()
+  pair(c, 0, 14)
+  assert update(c, .002, firmware_status=_firmware_status(0, 0)) == "SET"
+  in_flight = _firmware_status(1, 1, 3)
+  pair(c, .02, 15, "SET")
+  assert update(c, .022, 79, firmware_status=in_flight) is None
+  pair(c, .04, 0)
+  assert update(c, .042, 79, firmware_status=in_flight) is None
+  assert update(c, .044, 79, firmware_status=_firmware_status(1, 3, 3)) is None
+  assert c.blocked_reason is None

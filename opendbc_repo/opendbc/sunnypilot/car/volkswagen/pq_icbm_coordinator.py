@@ -256,8 +256,13 @@ class PQICBMCoordinator:
                                     and firmware_status.get("panda_count") == 1
                                     and firmware_status.get("request_id") == press.sequence
                                     and firmware_status.get("state") == 3)
-      if not firmware_release_confirmed and release is not None:
-        release = NativeRelease(False, release.observed_at, release.fresh)
+      # Until the firmware reports COMPLETE, a released echo is not yet usable: withhold it (no new
+      # observation) instead of re-labelling it "pressed". Re-labelling made the same echo timestamp
+      # arrive first as pressed, then as released once the status caught up, and the transaction
+      # blocked on "conflicting_release_timestamp" (12 times in one evening drive). Genuine pressed
+      # echoes still pass through unchanged.
+      if not firmware_release_confirmed and release is not None and release.released:
+        release = None
     issued = self.transaction.update(now=now, target=target, speed_unit=speed_unit,
                                      ready=allowed, active=allowed, target_fresh=target_fresh,
                                      feedback=feedback, release=release)
