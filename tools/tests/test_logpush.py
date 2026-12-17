@@ -1,0 +1,74 @@
+import hashlib
+import importlib.util
+import io
+import os
+import time
+from pathlib import Path
+
+import test_remote_diag  # noqa: F401 -- installs the openpilot.sunnypilot module stubs
+from openpilot.sunnypilot.diag import logpushd
+
+ROOT = Path(__file__).resolve().parents[2]
+spec = importlib.util.spec_from_file_location("comma_log_receive", ROOT / "tools/remote_diag/comma_log_receive.py")
+receiver = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(receiver)
+
+
+def _seg(realdata, name, files=("rlog.zst", "qlog.zst"), lock=False, age=0):
+  d = realdata / name
+  d.mkdir(parents=True)
+  for f in files:
+    (d / f).write_bytes(name.encode() + f.encode())
+  if lock:
+    (d / "rlog.lock").write_text("")
+  t = time.time() - age  # noqa: TID251
+  os.utime(d, (t, t))
+  return d
+
+
+def test_only_closed_segments_are_pushed_oldest_first(tmp_path):
+  rd = tmp_path / "realdata"
+  _seg(rd, "00000005--f6ae5efaba--10", age=30)
+  _seg(rd, "00000005--f6ae5efaba--2", age=50)
+  _seg(rd, "00000005--f6ae5efaba--11", lock=True, age=20)
+  _seg(rd, "00000005--f6ae5efaba--12", age=0)          # newest: loggerd writes it
+  (rd / "boot").mkdir()
+  (rd / "crash").mkdir()
+  rels = [r for r, _ in logpushd.pending_files(rd, tmp_path / "icbm", set(), 0)]
+  assert rels == ["00000005--f6ae5efaba--2/rlog.zst", "00000005--f6ae5efaba--2/qlog.zst",
+                  "00000005--f6ae5efaba--10/rlog.zst", "00000005--f6ae5efaba--10/qlog.zst"]
+  done = {"00000005--f6ae5efaba--2/rlog.zst"}
+  assert "00000005--f6ae5efaba--2/rlog.zst" not in [r for r, _ in logpushd.pending_files(rd, tmp_path / "icbm", done, 0)]
+
+
+def test_icbm_files_wait_until_their_hour_is_over(tmp_path):
+  icbm = tmp_path / "icbm"
+  icbm.mkdir()
+  (icbm / "icbm_19700101_00.csv").write_text("x")
+  (icbm / "icbm_19700101_01.csv").write_text("y")
+  rels = [r for r, _ in logpushd.pending_files(tmp_path / "none", icbm, set(), 3600.5)]
+  assert rels == ["icbm_log/icbm_19700101_00.csv"]
+  assert all(logpushd.remote_path(r) for r in rels)
+
+
+def _put(root, rel, data, digest=None, size=None):
+  cmd = f"put {rel} {len(data) if size is None else size} {digest or hashlib.sha256(data).hexdigest()}"
+  return receiver.receive(cmd, io.BytesIO(data), str(root))
+
+
+def test_receiver_keeps_only_complete_verified_files(tmp_path):
+  rel = "00000005--f6ae5efaba--3/rlog.zst"
+  assert _put(tmp_path, rel, b"abc" * 1000) == "OK"
+  assert (tmp_path / rel).read_bytes() == b"abc" * 1000
+  assert _put(tmp_path, "00000005--f6ae5efaba--4/rlog.zst", b"short", size=99).startswith("ERR mismatch")
+  assert _put(tmp_path, "00000005--f6ae5efaba--4/rlog.zst", b"data", digest="0" * 64).startswith("ERR mismatch")
+  assert not (tmp_path / "00000005--f6ae5efaba--4/rlog.zst").exists()
+  assert not list(tmp_path.rglob("*.part"))
+
+
+def test_receiver_refuses_anything_but_a_log_put(tmp_path):
+  for cmd in ("", "ls", "put ../etc/passwd 1 " + "0" * 64, "put /etc/passwd 1 " + "0" * 64,
+              "put 00000005--f6ae5efaba--3/fcamera.hevc 1 " + "0" * 64, "put x 1 2 3",
+              "rm 00000005--f6ae5efaba--3/rlog.zst 1 " + "0" * 64):
+    assert receiver.receive(cmd, io.BytesIO(b"x"), str(tmp_path)) == "ERR bad request"
+  assert not any(tmp_path.iterdir())

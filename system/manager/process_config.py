@@ -223,6 +223,8 @@ procs += [
   PythonProcess("diagd", "sunnypilot.diag.diagd", diag_session_active),
   # The prebuilt loggerd predates customReserved10/11 (Panda ICBM status/requests): record them separately.
   PythonProcess("icbm_logd", "sunnypilot.diag.icbm_logd", only_onroad),
+  # Pushes closed rlog/qlog to the owner's server (idle without /data/diag/logpush.json).
+  PythonProcess("logpushd", "sunnypilot.diag.logpushd", always_run),
   PythonProcess("diag_qrscan", "sunnypilot.diag.qrscan", diag_qr_scan),
 ]
 
