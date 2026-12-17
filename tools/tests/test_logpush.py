@@ -72,3 +72,14 @@ def test_receiver_refuses_anything_but_a_log_put(tmp_path):
               "rm 00000005--f6ae5efaba--3/rlog.zst 1 " + "0" * 64):
     assert receiver.receive(cmd, io.BytesIO(b"x"), str(tmp_path)) == "ERR bad request"
   assert not any(tmp_path.iterdir())
+
+
+def test_last_segment_of_a_drive_goes_once_loggerd_left_it(tmp_path):
+  # 17.12.2026: the final minute of the evening drive stayed on the comma until the next drive.
+  rd = tmp_path / "realdata"
+  last = _seg(rd, "00000008--c07dc51b82--106", age=0)
+  now = time.time()  # noqa: TID251
+  assert last not in logpushd.closed_segments(rd, now)                    # just written: maybe still open
+  assert last in logpushd.closed_segments(rd, now + logpushd.SETTLE_S + 1)  # quiet: finished
+  (last / "rlog.lock").write_text("")
+  assert last not in logpushd.closed_segments(rd, now + 3600)              # a lock always wins

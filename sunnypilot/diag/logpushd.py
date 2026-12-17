@@ -39,23 +39,31 @@ MAX_LOAD1 = 7.5
 IDLE_S = 60
 ONROAD_IDLE_S = 120
 SSH_TIMEOUT_S = 900
+SETTLE_S = 120               # newest segment untouched this long = loggerd has finished it
 
 
 def remote_path(rel: str) -> bool:
   return bool(re.fullmatch(r"[0-9a-f]{8}--[0-9a-f]{10}--\d{1,5}/(rlog|qlog)\.zst|icbm_log/icbm_\d{8}_\d{2}\.csv", rel))
 
 
-def closed_segments(realdata: Path) -> list[Path]:
-  """Segment folders loggerd has finished: not the newest one and holding no *.lock file."""
+def _last_write(seg: Path) -> float:
+  return max([seg.stat().st_mtime] + [f.stat().st_mtime for f in seg.iterdir() if f.is_file()])
+
+
+def closed_segments(realdata: Path, now: float | None = None) -> list[Path]:
+  """Segment folders loggerd has finished: no *.lock file, and the newest one only once it has been
+  quiet for SETTLE_S (otherwise the last minute of every drive waited for the next drive)."""
+  now = time.time() if now is None else now  # noqa: TID251 -- compared with file mtimes
   segs = [p for p in realdata.iterdir() if p.is_dir() and SEGMENT.match(p.name)] if realdata.is_dir() else []
   segs.sort(key=lambda p: (p.name.rsplit("--", 1)[0], int(p.name.rsplit("--", 1)[1])))
   newest = max(segs, key=lambda p: p.stat().st_mtime, default=None)
-  return [p for p in segs if p is not newest and not any(p.glob("*.lock"))]
+  return [p for p in segs if not any(p.glob("*.lock"))
+          and (p is not newest or now - _last_write(p) >= SETTLE_S)]
 
 
 def pending_files(realdata: Path, icbm_dir: Path, done: set[str], now: float) -> list[tuple[str, Path]]:
   out = []
-  for seg in closed_segments(realdata):
+  for seg in closed_segments(realdata, now):
     for name in FILES:
       f = seg / name
       rel = f"{seg.name}/{name}"
