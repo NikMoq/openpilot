@@ -125,4 +125,17 @@ def test_segment_stats_from_a_real_qlog():
   q = Path(os.environ.get("TMPDIR", "/tmp")) / "connectd_test_qlog.zst"
   q.write_bytes(zstandard.ZstdCompressor().compress(raw))
   st = connectd.segment_stats(q)
-  assert st == {"start": 1_797_000_000, "minutes": round(10 / 60, 3), "meters": 100.0}
+  assert st == {"start": 1_797_000_000, "minutes": round(10 / 60, 3), "meters": 100.0, "sure": False}   # clock only
+
+
+def test_route_time_comes_from_the_first_minute_where_gps_and_clock_agree():
+  # 17.12.2026: the first minutes said 2 July 2025 (device clock not set yet), GPS came a bit later.
+  real = 1_797_440_400                                             # 17.12.2026 17:00 UTC
+  data = {"routes": {}, "segments": []}
+  connectd.add_segment(data, "00000008--c", "00000008--c--0", {"start": 1_751_465_160, "minutes": 1, "meters": 900})
+  connectd.add_segment(data, "00000008--c", "00000008--c--1", {"start": 1_751_465_220, "minutes": 1, "meters": 900})
+  assert data["routes"]["00000008--c"]["start"] == 1_751_465_160  # nothing sure yet: the best we have
+  connectd.add_segment(data, "00000008--c", "00000008--c--2", {"start": real + 120, "minutes": 1, "meters": 900, "sure": True})
+  connectd.add_segment(data, "00000008--c", "00000008--c--3", {"start": real + 180, "minutes": 1, "meters": 900, "sure": True})
+  assert data["routes"]["00000008--c"]["start"] == real           # counted back two minutes from segment 2
+  assert connectd.summary(data, real + 3 * DAY)["week"]["routes"] == 1
