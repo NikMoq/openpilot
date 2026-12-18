@@ -68,7 +68,7 @@ def test_receiver_keeps_only_complete_verified_files(tmp_path):
 
 def test_receiver_refuses_anything_but_a_log_put(tmp_path):
   for cmd in ("", "ls", "put ../etc/passwd 1 " + "0" * 64, "put /etc/passwd 1 " + "0" * 64,
-              "put 00000005--f6ae5efaba--3/fcamera.hevc 1 " + "0" * 64, "put x 1 2 3",
+              "put 00000005--f6ae5efaba--3/xcamera.hevc 1 " + "0" * 64, "put 00000005--f6ae5efaba--3/rlog.bz2 1 " + "0" * 64, "put x 1 2 3",
               "rm 00000005--f6ae5efaba--3/rlog.zst 1 " + "0" * 64):
     assert receiver.receive(cmd, io.BytesIO(b"x"), str(tmp_path)) == "ERR bad request"
   assert not any(tmp_path.iterdir())
@@ -83,3 +83,22 @@ def test_last_segment_of_a_drive_goes_once_loggerd_left_it(tmp_path):
   assert last in logpushd.closed_segments(rd, now + logpushd.SETTLE_S + 1)  # quiet: finished
   (last / "rlog.lock").write_text("")
   assert last not in logpushd.closed_segments(rd, now + 3600)              # a lock always wins
+
+
+def test_video_goes_only_in_video_mode_and_after_all_logs(tmp_path):
+  rd = tmp_path / "realdata"
+  files = ("rlog.zst", "qlog.zst", "fcamera.hevc", "ecamera.hevc", "qcamera.ts")
+  _seg(rd, "00000009--0123456789--0", files=files, age=300)
+  _seg(rd, "00000009--0123456789--1", files=files, age=200)
+  logs_only = [r for r, _ in logpushd.pending_files(rd, tmp_path / "icbm", set(), time.time() + 1000)]  # noqa: TID251
+  assert logs_only and all(r.endswith(".zst") for r in logs_only)
+  rels = [r for r, _ in logpushd.pending_files(rd, tmp_path / "icbm", set(), time.time() + 1000, video=True)]  # noqa: TID251
+  assert rels[:len(logs_only)] == logs_only
+  assert rels[len(logs_only):] == [f"00000009--0123456789--{i}/{n}" for i in (0, 1)
+                                   for n in ("fcamera.hevc", "ecamera.hevc", "qcamera.ts")]
+  assert all(logpushd.remote_path(r) for r in rels)
+
+
+def test_receiver_takes_camera_files(tmp_path):
+  for name in ("fcamera.hevc", "ecamera.hevc", "dcamera.hevc", "qcamera.ts"):
+    assert _put(tmp_path, f"00000009--0123456789--0/{name}", b"video") == "OK"

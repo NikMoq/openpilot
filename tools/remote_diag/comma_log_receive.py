@@ -3,7 +3,7 @@
 
   authorized_keys: restrict,command="/usr/local/bin/comma-log-receive" ssh-ed25519 AAAA... comma-logpush
 
-Accepts exactly `put <segment>/<rlog|qlog>.zst|icbm_log/<file>.csv <size> <sha256>` with the file on
+Accepts exactly `put <segment>/<rlog|qlog>.zst|<f|e|d>camera.hevc|qcamera.ts|icbm_log/<file>.csv <size> <sha256>` with the file on
 stdin. Writes to a temp file next to the target, keeps it only if size and sha256 match, then prints
 OK. Anything else (other paths, .., options, other commands) is refused. Keeps 2 GB free on the disk.
 """
@@ -14,7 +14,8 @@ import shutil
 import sys
 
 ROOT = os.environ.get("COMMA_LOG_ROOT", "/srv/comma-logs/device")
-REL = re.compile(r"[0-9a-f]{8}--[0-9a-f]{10}--\d{1,5}/(rlog|qlog)\.zst|icbm_log/icbm_\d{8}_\d{2}\.csv")
+REL = re.compile(r"[0-9a-f]{8}--[0-9a-f]{10}--\d{1,5}/((rlog|qlog)\.zst|[fed]camera\.hevc|qcamera\.ts)" +
+                 r"|icbm_log/icbm_\d{8}_\d{2}\.csv")
 MAX_FILE = 200 * 1024 * 1024
 KEEP_FREE = 2 * 1024 ** 3
 

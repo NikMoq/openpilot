@@ -20,6 +20,7 @@ from openpilot.common.swaglog import cloudlog, add_file_handler
 from openpilot.system.version import get_build_metadata, terms_version, training_version
 from openpilot.system.hardware.hw import Paths
 from openpilot.system.manager.ui_params import clear_all_keeping_ui_params
+from openpilot.sunnypilot.diag import logpush_mode
 
 
 def manager_init() -> None:
@@ -33,6 +34,7 @@ def manager_init() -> None:
   clear_all_keeping_ui_params(params, ParamKeyFlag.CLEAR_ON_ONROAD_TRANSITION)
   clear_all_keeping_ui_params(params, ParamKeyFlag.CLEAR_ON_OFFROAD_TRANSITION)
   clear_all_keeping_ui_params(params, ParamKeyFlag.CLEAR_ON_IGNITION_ON)
+  logpush_mode.ensure_default(params)
   if build_metadata.release_channel:
     clear_all_keeping_ui_params(params, ParamKeyFlag.DEVELOPMENT_ONLY)
 

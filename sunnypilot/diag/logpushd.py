@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Push closed drive logs from the comma to the owner's server, by the comma itself.
 
+The "Logs to server" switch (LogPushMode, see logpush_mode.py) picks off / logs / logs + video;
+video (fcamera/ecamera/dcamera.hevc, qcamera.ts) goes after all logs.
 Uploads rlog.zst/qlog.zst of every CLOSED segment (never the one loggerd is writing) and finished
 ICBM status files, oldest first, to a dedicated receive-only account on the server. Each file goes
 up with its size and sha256; the server writes it to a temp name, checks both and only then keeps it,
@@ -24,6 +26,8 @@ import sys
 import time
 from pathlib import Path
 
+from openpilot.sunnypilot.diag.logpush_mode import OFF, VIDEO, read_mode
+
 DIAG = Path(os.environ.get("LOGPUSH_DIAG_DIR", "/data/diag"))
 REALDATA = Path(os.environ.get("LOGPUSH_REALDATA", "/data/media/0/realdata"))
 CONFIG = DIAG / "logpush.json"
@@ -34,6 +38,7 @@ ICBM_DIR = DIAG / "icbm_log"
 SOCKS_PORTS = range(10800, 10808)      # transport.TUNNEL_SOCKS_BASE + server index
 SEGMENT = re.compile(r"\A[0-9a-f]{8}--[0-9a-f]{10}--\d{1,5}\Z")
 FILES = ("rlog.zst", "qlog.zst")
+VIDEO_FILES = ("fcamera.hevc", "ecamera.hevc", "dcamera.hevc", "qcamera.ts")   # sent after all logs, mode 2 only
 MAX_TEMP_C = 85
 MAX_LOAD1 = 7.5
 IDLE_S = 60
@@ -43,7 +48,8 @@ SETTLE_S = 120               # newest segment untouched this long = loggerd has 
 
 
 def remote_path(rel: str) -> bool:
-  return bool(re.fullmatch(r"[0-9a-f]{8}--[0-9a-f]{10}--\d{1,5}/(rlog|qlog)\.zst|icbm_log/icbm_\d{8}_\d{2}\.csv", rel))
+  return bool(re.fullmatch(r"[0-9a-f]{8}--[0-9a-f]{10}--\d{1,5}/((rlog|qlog)\.zst|[fed]camera\.hevc|qcamera\.ts)" +
+                           r"|icbm_log/icbm_\d{8}_\d{2}\.csv", rel))
 
 
 def _last_write(seg: Path) -> float:
@@ -61,20 +67,23 @@ def closed_segments(realdata: Path, now: float | None = None) -> list[Path]:
           and (p is not newest or now - _last_write(p) >= SETTLE_S)]
 
 
-def pending_files(realdata: Path, icbm_dir: Path, done: set[str], now: float) -> list[tuple[str, Path]]:
-  out = []
-  for seg in closed_segments(realdata, now):
-    for name in FILES:
-      f = seg / name
-      rel = f"{seg.name}/{name}"
-      if rel not in done and f.is_file():
-        out.append((rel, f))
+def pending_files(realdata: Path, icbm_dir: Path, done: set[str], now: float, video: bool = False) -> list[tuple[str, Path]]:
+  """Logs of closed segments, then finished ICBM files, then (video=True) camera files of closed segments."""
+  segs = closed_segments(realdata, now)
+
+  def seg_files(names):
+    return [(f"{seg.name}/{name}", seg / name) for seg in segs for name in names
+            if f"{seg.name}/{name}" not in done and (seg / name).is_file()]
+
+  out = seg_files(FILES)
   current_hour = time.strftime("icbm_%Y%m%d_%H.csv", time.gmtime(now))
   if icbm_dir.is_dir():
     for f in sorted(icbm_dir.glob("icbm_*.csv")):
       rel = f"icbm_log/{f.name}"
       if f.name != current_hour and rel not in done:
         out.append((rel, f))
+  if video:
+    out += seg_files(VIDEO_FILES)
   return out
 
 
@@ -178,6 +187,11 @@ def main() -> None:
     if not CONFIG.exists() or not KEY.exists():
       time.sleep(300)
       continue
+    mode = read_mode(params)
+    if mode == OFF:
+      write_status(state="off")
+      time.sleep(IDLE_S)
+      continue
     cfg = json.loads(CONFIG.read_text())
     known_hosts.parent.mkdir(parents=True, exist_ok=True)
     known_hosts.write_text(f"logpush-relay {cfg['host_key']}\n")
@@ -187,10 +201,10 @@ def main() -> None:
       time.sleep(pause)
       continue
     done = load_done()
-    todo = pending_files(REALDATA, ICBM_DIR, done, time.time())  # noqa: TID251 -- matches icbm_logd file hours
+    todo = pending_files(REALDATA, ICBM_DIR, done, time.time(), video=mode == VIDEO)  # noqa: TID251 -- matches icbm_logd file hours
     sent = failed = 0
     for rel, path in todo:
-      if onroad and device_busy():
+      if (onroad and device_busy()) or read_mode(params) != mode:
         break
       ok = False
       for base in routes(cfg, known_hosts):
@@ -207,7 +221,7 @@ def main() -> None:
       with open(STATE, "a") as f:
         f.write(rel + "\n")
       sent += 1
-    write_status(state="idle" if not failed else "error", sent=sent, pending=len(todo) - sent, onroad=onroad)
+    write_status(state="idle" if not failed else "error", mode=mode, sent=sent, pending=len(todo) - sent, onroad=onroad)
     time.sleep(pause)
 
 

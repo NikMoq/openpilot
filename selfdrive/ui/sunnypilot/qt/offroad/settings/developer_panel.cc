@@ -124,6 +124,12 @@ DeveloperPanelSP::DeveloperPanelSP(SettingsWindow *parent) : DeveloperPanel(pare
   });
   addItem(diagVpnQrBtn);
 
+  // What the comma sends to your server by itself (sunnypilot/diag/logpush_mode.py, LogPushMode).
+  addItem(new ButtonParamControlSP("LogPushMode", tr("Logs to server"),
+    tr("What the device sends to your server by itself: nothing, drive logs, or logs and road camera video. "
+       "Video is recorded only in \"Logs + video\" (about 160 MB per minute of driving) and is sent after the logs."),
+    "", {tr("Off"), tr("Logs"), tr("Logs + video")}, 255));
+
   diagUpdatesBtn = new ButtonControlSP(tr("Updates (GitHub)"), tr("CHANGE"),
     tr("How updates are downloaded: directly, through the VPN, through your server, or automatically (through them when they work, otherwise directly)."));
   connect(diagUpdatesBtn, &ButtonControlSP::clicked, [=]() { chooseRoute("updates", tr("Updates (GitHub)")); });

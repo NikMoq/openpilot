@@ -12,6 +12,7 @@ from openpilot.sunnypilot.mapd.mapd_manager import MAPD_PATH
 from openpilot.sunnypilot.diag.session import SessionGate
 from openpilot.sunnypilot.diag.egress import osm_env_path
 from openpilot.sunnypilot.diag.qrgate import QrScanGate
+from openpilot.sunnypilot.diag.logpush_mode import video_enabled
 
 from sunnypilot.models.helpers import get_active_model_runner
 from sunnypilot.sunnylink.utils import sunnylink_need_register, sunnylink_ready, use_sunnylink_uploader
@@ -77,6 +78,9 @@ def only_onroad(started: bool, params: Params, CP: car.CarParams) -> bool:
 def only_offroad(started: bool, params: Params, CP: car.CarParams) -> bool:
   return not started
 
+def record_video(started: bool, params: Params, CP: car.CarParams) -> bool:
+  return video_enabled(params)
+
 def use_github_runner(started, params, CP: car.CarParams) -> bool:
   return not PC and params.get_bool("EnableGithubRunner") and (
     not params.get_bool("NetworkMetered") and not params.get_bool("GithubRunnerSufficientVoltage"))
@@ -138,11 +142,11 @@ def and_(*fns):
 procs = [
   DaemonProcess("manage_athenad", "system.athena.manage_athenad", "AthenadPid", should_run=comma_connect),
 
-  # Full drive logs (rlog/qlog) for tuning and the Caddy NNLC model; no video (encoderd off):
-  # ~9 MB/min instead of ~160, hours of offline storage, less CPU and heat. carState then has
-  # 15/15 msgq readers (feedbackd no longer subscribes) - do not add carState readers.
+  # Full drive logs (rlog/qlog) for tuning and the Caddy NNLC model; video (encoderd) only when the
+  # "Logs to server" switch is on "Logs + video" (LogPushMode 2): ~9 MB/min without video, ~160 with.
+  # carState has 15/15 msgq readers (feedbackd no longer subscribes) - do not add carState readers.
   NativeProcess("loggerd", "system/loggerd", ["./loggerd"], logging),
-  #NativeProcess("encoderd", "system/loggerd", ["./encoderd"], only_onroad),
+  NativeProcess("encoderd", "system/loggerd", ["./encoderd"], and_(only_onroad, record_video)),
   NativeProcess("stream_encoderd", "system/loggerd", ["./encoderd", "--stream"], notcar),
   PythonProcess("logmessaged", "system.logmessaged", always_run),
 

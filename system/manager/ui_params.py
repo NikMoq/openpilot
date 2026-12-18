@@ -7,7 +7,7 @@ Until params_pyx.so is rebuilt with these keys, the manager keeps them across ea
 """
 import os
 
-UI_ONLY_PARAMS = ("SidebarTemperatureMode",)
+UI_ONLY_PARAMS = ("SidebarTemperatureMode", "LogPushMode")
 
 
 def clear_all_keeping_ui_params(params, flag, keys=UI_ONLY_PARAMS) -> None:
