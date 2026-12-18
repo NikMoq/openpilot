@@ -102,3 +102,27 @@ def test_video_goes_only_in_video_mode_and_after_all_logs(tmp_path):
 def test_receiver_takes_camera_files(tmp_path):
   for name in ("fcamera.hevc", "ecamera.hevc", "dcamera.hevc", "qcamera.ts"):
     assert _put(tmp_path, f"00000009--0123456789--0/{name}", b"video") == "OK"
+
+
+ED_A = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+ED_B = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+
+
+def test_each_listed_car_gets_its_own_folder_and_the_first_car_keeps_device(tmp_path):
+  devices = tmp_path / "devices"
+  devices.write_text(f"caddy2 {ED_B}\n# comment\nbad/name {ED_A}\ndevice {ED_A}\n")
+  auth = tmp_path / "auth"
+  base = str(tmp_path / "srv")
+  auth.write_text(f"publickey {ED_B}\n")
+  assert receiver.device_root(str(auth), str(devices), base) == os.path.join(base, "caddy2")
+  auth.write_text(f"publickey {ED_A}\n")                        # first car: not listed under a real name
+  assert receiver.device_root(str(auth), str(devices), base) == os.path.join(base, "device")
+  assert receiver.device_root(None, str(devices), base) == os.path.join(base, "device")
+  assert receiver.device_root(str(tmp_path / "none"), str(devices), base) == os.path.join(base, "device")
+  assert receiver.device_root(str(auth), str(tmp_path / "none"), base) == os.path.join(base, "device")
+  # same ICBM hour from two cars no longer collides
+  auth.write_text(f"publickey {ED_B}\n")
+  for root in (receiver.device_root(str(auth), str(devices), base), os.path.join(base, "device")):
+    assert _put(root, "icbm_log/icbm_20261218_10.csv", root.encode()) == "OK"
+  assert (tmp_path / "srv/caddy2/icbm_log/icbm_20261218_10.csv").read_bytes() != \
+         (tmp_path / "srv/device/icbm_log/icbm_20261218_10.csv").read_bytes()
