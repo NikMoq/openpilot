@@ -43,7 +43,9 @@ SEGMENT = re.compile(r"\A[0-9a-f]{8}--[0-9a-f]{10}--\d{1,5}\Z")
 FILES = ("rlog.zst", "qlog.zst")
 VIDEO_FILES = ("fcamera.hevc", "ecamera.hevc", "dcamera.hevc", "qcamera.ts")   # sent after all logs, unless Off
 MAX_TEMP_C = 85
-MAX_LOAD1 = 7.5
+MAX_LOAD1 = 12.0              # onroad only. A driving comma sits at load 7-9 on 8 cores; 7.5 meant nothing went up
+                             # during a drive (18.12.2026). nice 19 + idle I/O never takes CPU from the SCHED_FIFO
+                             # control processes, so only a really overloaded device (or heat) holds the upload.
 IDLE_S = 60
 ONROAD_IDLE_S = 120
 RETRY_S = 30                 # after a failed send (no network yet after boot, server unreachable)
@@ -259,7 +261,8 @@ def push_pass(params, upload_fn=None) -> float:
     write_status(state="waiting", reason=busy or "no_network")
     return pause
   done = load_done()
-  todo = pending_files(REALDATA, ICBM_DIR, done, time.time(), video=sends_video(mode))  # noqa: TID251 -- matches icbm_logd file hours
+  # Video waits for the parking: ~160 MB/min would fill the mobile link and heat the device while driving.
+  todo = pending_files(REALDATA, ICBM_DIR, done, time.time(), video=sends_video(mode) and not onroad)  # noqa: TID251 -- matches icbm_logd file hours
   sent = skipped = failed = 0
   for rel, path in todo:
     if (onroad and device_busy()) or read_mode(params) != mode:
