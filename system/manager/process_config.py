@@ -225,6 +225,9 @@ procs += [
 
   # Owner remote diagnostics/administration: runs only during an explicitly enabled, time-limited session.
   PythonProcess("diagd", "sunnypilot.diag.diagd", diag_session_active),
+  # Our "comma Connect": drive stats and device state for the UI (API_HOST in launch_openpilot.sh),
+  # the CONNECT side panel item from our server channel.
+  PythonProcess("connectd", "sunnypilot.diag.connectd", always_run),
   # The prebuilt loggerd predates customReserved10/11 (Panda ICBM status/requests): record them separately.
   PythonProcess("icbm_logd", "sunnypilot.diag.icbm_logd", only_onroad),
   # Pushes closed rlog/qlog to the owner's server (idle without /data/diag/logpush.json).
