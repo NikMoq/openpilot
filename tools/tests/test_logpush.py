@@ -82,10 +82,34 @@ def test_last_segment_of_a_drive_goes_once_loggerd_left_it(tmp_path):
   assert last not in logpushd.closed_segments(rd, now)                    # just written: maybe still open
   assert last in logpushd.closed_segments(rd, now + logpushd.SETTLE_S + 1)  # quiet: finished
   (last / "rlog.lock").write_text("")
-  assert last not in logpushd.closed_segments(rd, now + 3600)              # a lock always wins
+  assert last not in logpushd.closed_segments(rd, now)                     # rlog.zst written behind its lock
 
 
-def test_video_goes_only_in_video_mode_and_after_all_logs(tmp_path):
+def test_a_lock_left_behind_does_not_hold_the_segment_forever(tmp_path):
+  # 18.12.2026: switching "Logs + video" off stopped encoderd mid-segment; its fcamera/ecamera/qcamera
+  # locks stayed, and the segment's logs would never have gone up.
+  rd = tmp_path / "realdata"
+  seg = _seg(rd, "00000009--e906cd201d--36", files=("rlog.zst", "qlog.zst", "fcamera.hevc", "qcamera.ts"), age=600)
+  _seg(rd, "00000009--e906cd201d--37", age=0)                                # newer segment of the same drive
+  for name in ("fcamera.hevc.lock", "qcamera.ts.lock"):
+    (seg / name).write_text("")
+  now = time.time()  # noqa: TID251
+  old = now - 600
+  for f in seg.iterdir():
+    os.utime(f, (old, old))
+  assert seg in logpushd.closed_segments(rd, now)
+  (seg / "fcamera.hevc").write_bytes(b"still encoding")                     # data behind a lock moves: open
+  assert seg not in logpushd.closed_segments(rd, now)
+  assert seg in logpushd.closed_segments(rd, now + logpushd.SETTLE_S + 1)
+
+
+def test_recorded_video_goes_up_unless_the_switch_is_off():
+  from openpilot.sunnypilot.diag.logpush_mode import LOGS, OFF, VIDEO
+  assert logpushd.sends_video(VIDEO) and logpushd.sends_video(LOGS)
+  assert not logpushd.sends_video(OFF)
+
+
+def test_video_goes_after_all_logs(tmp_path):
   rd = tmp_path / "realdata"
   files = ("rlog.zst", "qlog.zst", "fcamera.hevc", "ecamera.hevc", "qcamera.ts")
   _seg(rd, "00000009--0123456789--0", files=files, age=300)

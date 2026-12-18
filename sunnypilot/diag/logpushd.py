@@ -2,7 +2,9 @@
 """Push closed drive logs from the comma to the owner's server, by the comma itself.
 
 The "Logs to server" switch (LogPushMode, see logpush_mode.py) picks off / logs / logs + video;
-video (fcamera/ecamera/dcamera.hevc, qcamera.ts) goes after all logs.
+video (fcamera/ecamera/dcamera.hevc, qcamera.ts) goes after all logs. "Logs + video" only decides
+whether video is RECORDED: video already on the comma goes up in "Logs" mode too (it was recorded on
+purpose, and the stock deleter would otherwise drop it unseen); only "Off" stops everything.
 Uploads rlog.zst/qlog.zst of every CLOSED segment (never the one loggerd is writing) and finished
 ICBM status files, oldest first, to a dedicated receive-only account on the server. Each file goes
 up with its size and sha256; the server writes it to a temp name, checks both and only then keeps it,
@@ -26,7 +28,7 @@ import sys
 import time
 from pathlib import Path
 
-from openpilot.sunnypilot.diag.logpush_mode import OFF, VIDEO, read_mode
+from openpilot.sunnypilot.diag.logpush_mode import OFF, read_mode
 
 DIAG = Path(os.environ.get("LOGPUSH_DIAG_DIR", "/data/diag"))
 REALDATA = Path(os.environ.get("LOGPUSH_REALDATA", "/data/media/0/realdata"))
@@ -38,7 +40,7 @@ ICBM_DIR = DIAG / "icbm_log"
 SOCKS_PORTS = range(10800, 10808)      # transport.TUNNEL_SOCKS_BASE + server index
 SEGMENT = re.compile(r"\A[0-9a-f]{8}--[0-9a-f]{10}--\d{1,5}\Z")
 FILES = ("rlog.zst", "qlog.zst")
-VIDEO_FILES = ("fcamera.hevc", "ecamera.hevc", "dcamera.hevc", "qcamera.ts")   # sent after all logs, mode 2 only
+VIDEO_FILES = ("fcamera.hevc", "ecamera.hevc", "dcamera.hevc", "qcamera.ts")   # sent after all logs, unless Off
 MAX_TEMP_C = 85
 MAX_LOAD1 = 7.5
 IDLE_S = 60
@@ -56,14 +58,28 @@ def _last_write(seg: Path) -> float:
   return max([seg.stat().st_mtime] + [f.stat().st_mtime for f in seg.iterdir() if f.is_file()])
 
 
+def _being_written(lock: Path, now: float) -> bool:
+  """X.lock means X is open, unless X has been quiet for SETTLE_S: encoderd stopped by the switch (or a
+  reboot mid-drive) leaves its locks behind forever, and the segment's logs must still go up.
+  X is the lock name without ".lock" plus any suffix: rlog.lock guards rlog.zst, fcamera.hevc.lock fcamera.hevc."""
+  stem = lock.name[:-len(".lock")]
+  try:
+    data = [f for f in lock.parent.iterdir() if f.name.startswith(stem) and not f.name.endswith(".lock")]
+    newest = max((f.stat().st_mtime for f in data), default=lock.stat().st_mtime)
+  except OSError:
+    return True
+  return now - newest < SETTLE_S
+
+
 def closed_segments(realdata: Path, now: float | None = None) -> list[Path]:
-  """Segment folders loggerd has finished: no *.lock file, and the newest one only once it has been
-  quiet for SETTLE_S (otherwise the last minute of every drive waited for the next drive)."""
+  """Segment folders loggerd has finished: no file still being written behind a *.lock, and the newest
+  one only once it has been quiet for SETTLE_S (otherwise the last minute of every drive waited for the
+  next drive)."""
   now = time.time() if now is None else now  # noqa: TID251 -- compared with file mtimes
   segs = [p for p in realdata.iterdir() if p.is_dir() and SEGMENT.match(p.name)] if realdata.is_dir() else []
   segs.sort(key=lambda p: (p.name.rsplit("--", 1)[0], int(p.name.rsplit("--", 1)[1])))
   newest = max(segs, key=lambda p: p.stat().st_mtime, default=None)
-  return [p for p in segs if not any(p.glob("*.lock"))
+  return [p for p in segs if not any(_being_written(lk, now) for lk in p.glob("*.lock"))
           and (p is not newest or now - _last_write(p) >= SETTLE_S)]
 
 
@@ -156,6 +172,11 @@ def load_done() -> set[str]:
     return set()
 
 
+def sends_video(mode: int) -> bool:
+  """Video already recorded goes up in every mode but Off: the switch decides what is recorded."""
+  return mode != OFF
+
+
 def write_status(**kw) -> None:
   STATUS.parent.mkdir(parents=True, exist_ok=True)
   tmp = STATUS.with_suffix(".tmp")
@@ -201,7 +222,7 @@ def main() -> None:
       time.sleep(pause)
       continue
     done = load_done()
-    todo = pending_files(REALDATA, ICBM_DIR, done, time.time(), video=mode == VIDEO)  # noqa: TID251 -- matches icbm_logd file hours
+    todo = pending_files(REALDATA, ICBM_DIR, done, time.time(), video=sends_video(mode))  # noqa: TID251 -- matches icbm_logd file hours
     sent = failed = 0
     for rel, path in todo:
       if (onroad and device_busy()) or read_mode(params) != mode:
