@@ -150,3 +150,80 @@ def test_each_listed_car_gets_its_own_folder_and_the_first_car_keeps_device(tmp_
     assert _put(root, "icbm_log/icbm_20261218_10.csv", root.encode()) == "OK"
   assert (tmp_path / "srv/caddy2/icbm_log/icbm_20261218_10.csv").read_bytes() != \
          (tmp_path / "srv/device/icbm_log/icbm_20261218_10.csv").read_bytes()
+
+
+class _Params:
+  def get_bool(self, key):
+    return False
+
+
+def _sandbox(tmp_path, monkeypatch, mode=1):
+  diag = tmp_path / "diag"
+  (diag / "private").mkdir(parents=True)
+  (diag / "logpush.json").write_text('{"host": "h", "port": 22, "user": "u", "host_key": "ssh-ed25519 AAAA"}')
+  (diag / "private" / "logpush_ed25519").write_text("k")
+  for name, path in (("DIAG", diag), ("CONFIG", diag / "logpush.json"), ("KEY", diag / "private" / "logpush_ed25519"),
+                     ("STATE", diag / "logpush" / "uploaded.txt"), ("SKIPPED", diag / "logpush" / "skipped.txt"),
+                     ("STATUS", diag / "logpush" / "status.json"), ("REALDATA", tmp_path / "realdata"),
+                     ("ICBM_DIR", diag / "icbm_log")):
+    monkeypatch.setattr(logpushd, name, path)
+  monkeypatch.setattr(logpushd, "has_default_route", lambda: True)
+  monkeypatch.setattr(logpushd, "routes", lambda cfg, kh: [["ssh"]])
+  monkeypatch.setattr(logpushd, "read_mode", lambda params: mode)
+  return diag
+
+
+def test_a_file_the_server_refuses_for_good_does_not_block_the_queue(tmp_path, monkeypatch):
+  diag = _sandbox(tmp_path, monkeypatch)
+  rd = tmp_path / "realdata"
+  _seg(rd, "00000010--8ef75fc22e--1", age=300)
+  _seg(rd, "00000010--8ef75fc22e--2", age=200)
+  _seg(rd, "00000010--8ef75fc22e--3", age=100)
+  sent = []
+
+  def fake(base, rel, path):
+    if rel == "00000010--8ef75fc22e--1/rlog.zst":
+      return "rejected"
+    sent.append(rel)
+    return "ok"
+
+  logpushd.push_pass(_Params(), fake)
+  assert sent == ["00000010--8ef75fc22e--1/qlog.zst", "00000010--8ef75fc22e--2/rlog.zst",  # newest (--3) still open
+                  "00000010--8ef75fc22e--2/qlog.zst"]
+  assert (diag / "logpush" / "skipped.txt").read_text().split() == ["00000010--8ef75fc22e--1/rlog.zst"]
+  sent.clear()
+  logpushd.push_pass(_Params(), fake)                       # skipped and sent files are not retried
+  assert sent == []
+
+
+def test_a_failed_send_stops_the_pass_and_retries_soon(tmp_path, monkeypatch):
+  diag = _sandbox(tmp_path, monkeypatch)
+  _seg(tmp_path / "realdata", "00000010--8ef75fc22e--1", age=300)
+  _seg(tmp_path / "realdata", "00000010--8ef75fc22e--2", age=200)
+  calls = []
+  pause = logpushd.push_pass(_Params(), lambda b, r, p: calls.append(r) or "failed")
+  assert len(calls) == 1 and pause == logpushd.RETRY_S
+  assert '"state": "error"' in (diag / "logpush" / "status.json").read_text()
+
+
+def test_the_loop_survives_any_error(monkeypatch):
+  passes = []
+
+  def boom(params):
+    passes.append(1)
+    if len(passes) == 1:
+      raise FileNotFoundError("segment deleted under us")
+    raise SystemExit                                          # end the test after the second pass
+
+  sleeps = []
+  monkeypatch.setattr(logpushd, "push_pass", boom)
+  monkeypatch.setattr(logpushd, "write_status", lambda **kw: None)
+  monkeypatch.setattr(logpushd.time, "sleep", sleeps.append)
+  import sys
+  import types
+  monkeypatch.setitem(sys.modules, "openpilot.common.params", types.SimpleNamespace(Params=lambda: None))
+  try:
+    logpushd.main()
+  except SystemExit:
+    pass
+  assert len(passes) == 2 and sleeps == [logpushd.RETRY_S]
