@@ -35,6 +35,7 @@ REALDATA = Path(os.environ.get("LOGPUSH_REALDATA", "/data/media/0/realdata"))
 CONFIG = DIAG / "logpush.json"
 KEY = DIAG / "private" / "logpush_ed25519"
 STATE = DIAG / "logpush" / "uploaded.txt"
+SKIPPED = DIAG / "logpush" / "skipped.txt"   # files the server refused for good: never retried
 STATUS = DIAG / "logpush" / "status.json"
 ICBM_DIR = DIAG / "icbm_log"
 SOCKS_PORTS = range(10800, 10808)      # transport.TUNNEL_SOCKS_BASE + server index
@@ -45,6 +46,7 @@ MAX_TEMP_C = 85
 MAX_LOAD1 = 7.5
 IDLE_S = 60
 ONROAD_IDLE_S = 120
+RETRY_S = 30                 # after a failed send (no network yet after boot, server unreachable)
 SSH_TIMEOUT_S = 900
 SETTLE_S = 120               # newest segment untouched this long = loggerd has finished it
 
@@ -157,19 +159,40 @@ def device_busy() -> str | None:
   return f"load {load1}" if load1 >= MAX_LOAD1 else None
 
 
-def upload(base: list[str], rel: str, path: Path) -> bool:
+PERMANENT = (b"ERR bad request", b"ERR too large")   # the server will never take this file: skip it
+
+
+def upload_result(base: list[str], rel: str, path: Path) -> str:
+  """"ok", "rejected" (the server refuses this file for good) or "failed" (network, server busy or full,
+  file changed while sent: try again later)."""
   size, digest = path.stat().st_size, sha256_file(path)
   with open(path, "rb") as f:
     r = subprocess.run(["nice", "-n", "19", "ionice", "-c3", *base, f"put {rel} {size} {digest}"],
                        stdin=f, capture_output=True, timeout=SSH_TIMEOUT_S)
-  return r.returncode == 0 and r.stdout.strip().endswith(b"OK")
+  out = r.stdout.strip()
+  if r.returncode == 0 and out.endswith(b"OK"):
+    return "ok"
+  return "rejected" if any(out.endswith(p) for p in PERMANENT) else "failed"
+
+
+def upload(base: list[str], rel: str, path: Path) -> bool:
+  return upload_result(base, rel, path) == "ok"
 
 
 def load_done() -> set[str]:
-  try:
-    return set(STATE.read_text().split())
-  except OSError:
-    return set()
+  done: set[str] = set()
+  for f in (STATE, SKIPPED):
+    try:
+      done |= set(f.read_text().split())
+    except OSError:
+      pass
+  return done
+
+
+def mark(f: Path, rel: str) -> None:
+  f.parent.mkdir(parents=True, exist_ok=True)
+  with open(f, "a") as out:
+    out.write(rel + "\n")
 
 
 def sends_video(mode: int) -> bool:
@@ -201,49 +224,68 @@ def main() -> None:
     pass
   from openpilot.common.params import Params
   params = Params()
-  known_hosts = DIAG / "private" / "known_hosts_logpush"
+  # The manager starts an always_run process once and does not restart it if it dies, so nothing may
+  # end this loop: any unexpected error (a segment deleted under us, a broken config, a full disk)
+  # is reported in status.json and the next pass simply tries again.
   while True:
-    onroad = params.get_bool("IsOnroad")
-    pause = ONROAD_IDLE_S if onroad else IDLE_S
-    if not CONFIG.exists() or not KEY.exists():
-      time.sleep(300)
-      continue
-    mode = read_mode(params)
-    if mode == OFF:
-      write_status(state="off")
-      time.sleep(IDLE_S)
-      continue
-    cfg = json.loads(CONFIG.read_text())
-    known_hosts.parent.mkdir(parents=True, exist_ok=True)
-    known_hosts.write_text(f"logpush-relay {cfg['host_key']}\n")
-    busy = device_busy() if onroad else None
-    if not has_default_route() or busy:
-      write_status(state="waiting", reason=busy or "no_network")
-      time.sleep(pause)
-      continue
-    done = load_done()
-    todo = pending_files(REALDATA, ICBM_DIR, done, time.time(), video=sends_video(mode))  # noqa: TID251 -- matches icbm_logd file hours
-    sent = failed = 0
-    for rel, path in todo:
-      if (onroad and device_busy()) or read_mode(params) != mode:
-        break
-      ok = False
-      for base in routes(cfg, known_hosts):
-        try:
-          ok = upload(base, rel, path)
-        except (OSError, subprocess.SubprocessError):
-          ok = False
-        if ok:
-          break
-      if not ok:
-        failed += 1
-        break
-      STATE.parent.mkdir(parents=True, exist_ok=True)
-      with open(STATE, "a") as f:
-        f.write(rel + "\n")
-      sent += 1
-    write_status(state="idle" if not failed else "error", mode=mode, sent=sent, pending=len(todo) - sent, onroad=onroad)
+    try:
+      pause = push_pass(params)
+    except Exception as e:  # see above: the loop must survive anything
+      try:
+        write_status(state="error", reason=f"{type(e).__name__}: {e}"[:200])
+      except Exception:
+        pass
+      pause = RETRY_S
     time.sleep(pause)
+
+
+def push_pass(params, upload_fn=None) -> float:
+  """One pass over the queue; returns how long to wait before the next one."""
+  upload_fn = upload_fn or upload_result
+  known_hosts = DIAG / "private" / "known_hosts_logpush"
+  onroad = params.get_bool("IsOnroad")
+  pause = ONROAD_IDLE_S if onroad else IDLE_S
+  if not CONFIG.exists() or not KEY.exists():
+    return 300
+  mode = read_mode(params)
+  if mode == OFF:
+    write_status(state="off")
+    return IDLE_S
+  cfg = json.loads(CONFIG.read_text())
+  known_hosts.parent.mkdir(parents=True, exist_ok=True)
+  known_hosts.write_text(f"logpush-relay {cfg['host_key']}\n")
+  busy = device_busy() if onroad else None
+  if not has_default_route() or busy:
+    write_status(state="waiting", reason=busy or "no_network")
+    return pause
+  done = load_done()
+  todo = pending_files(REALDATA, ICBM_DIR, done, time.time(), video=sends_video(mode))  # noqa: TID251 -- matches icbm_logd file hours
+  sent = skipped = failed = 0
+  for rel, path in todo:
+    if (onroad and device_busy()) or read_mode(params) != mode:
+      break
+    if not path.is_file():           # the stock deleter took it meanwhile: nothing to send
+      continue
+    result = "failed"
+    for base in routes(cfg, known_hosts):
+      try:
+        result = upload_fn(base, rel, path)
+      except (OSError, subprocess.SubprocessError):
+        result = "failed"
+      if result != "failed":
+        break
+    if result == "ok":
+      mark(STATE, rel)
+      sent += 1
+    elif result == "rejected":       # never accepted: do not let it block everything behind it
+      mark(SKIPPED, rel)
+      skipped += 1
+    else:
+      failed += 1
+      break
+  write_status(state="idle" if not failed else "error", mode=mode, sent=sent, skipped=skipped,
+               pending=len(todo) - sent - skipped, onroad=onroad)
+  return RETRY_S if failed else pause
 
 
 if __name__ == "__main__":
