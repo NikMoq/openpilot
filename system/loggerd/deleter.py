@@ -9,6 +9,7 @@ from openpilot.common.swaglog import cloudlog
 from openpilot.system.loggerd.config import get_available_bytes, get_available_percent
 from openpilot.system.loggerd.uploader import listdir_by_creation
 from openpilot.system.loggerd.xattr_cache import getxattr
+from openpilot.sunnypilot.diag import space
 
 MIN_BYTES = 5 * 1024 * 1024 * 1024
 MIN_PERCENT = 10
@@ -53,6 +54,14 @@ def deleter_thread(exit_event: threading.Event):
     out_of_percent = get_available_percent(default=MIN_PERCENT + 1) < MIN_PERCENT
 
     if out_of_percent or out_of_bytes:
+      # Ours first: segments already on the server, then video of unsent ones; unsent logs go last.
+      try:
+        if space.free_space_step(Path(Paths.log_root()), cloudlog.warning):
+          exit_event.wait(.1)
+          continue
+      except Exception:
+        cloudlog.exception("deleter: our order failed, using the stock one")
+
       dirs = listdir_by_creation(Paths.log_root())
       preserved_dirs = get_preserved_segments(dirs)
 
