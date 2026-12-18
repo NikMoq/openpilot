@@ -227,3 +227,23 @@ def test_the_loop_survives_any_error(monkeypatch):
   except SystemExit:
     pass
   assert len(passes) == 2 and sleeps == [logpushd.RETRY_S]
+
+
+class _Driving(_Params):
+  def get_bool(self, key):
+    return key == "IsOnroad"
+
+
+def test_while_driving_logs_go_up_and_video_waits_for_the_parking(tmp_path, monkeypatch):
+  # 18.12.2026: a driving comma sits at load 7-9, so with the old 7.5 limit nothing went up on the road.
+  _sandbox(tmp_path, monkeypatch, mode=2)
+  monkeypatch.setattr(logpushd, "device_busy", lambda: None)
+  files = ("rlog.zst", "qlog.zst", "fcamera.hevc", "qcamera.ts")
+  _seg(tmp_path / "realdata", "00000010--8ef75fc22e--1", files=files, age=300)
+  _seg(tmp_path / "realdata", "00000010--8ef75fc22e--2", files=files, age=200)
+  sent = []
+  logpushd.push_pass(_Driving(), lambda b, r, p: sent.append(r) or "ok")
+  assert sent == ["00000010--8ef75fc22e--1/rlog.zst", "00000010--8ef75fc22e--1/qlog.zst"]
+  logpushd.push_pass(_Params(), lambda b, r, p: sent.append(r) or "ok")     # parked: the video follows
+  assert "00000010--8ef75fc22e--1/fcamera.hevc" in sent and "00000010--8ef75fc22e--1/qcamera.ts" in sent
+  assert 7.5 < logpushd.MAX_LOAD1 <= 12
