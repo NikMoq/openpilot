@@ -271,7 +271,9 @@ def test_scanner_shows_summary_and_applies_only_after_confirmation(scan_root):
   config = load_config(scan_root)
   assert applied["state"] == "applied" and config.always_on and len(config.servers) == 10
   device_key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDevicePublicKeyForTestsOnly000000 comma-diag-mrone"
-  assert applied["add_device"] == f'sudo bash setup_relay.sh add-device "{device_key}" 22001'
+  port = diagctl.auto_remote_port(device_key)           # a new device takes its own port from its key
+  assert port != 22001 and all(s.remote_port == port for s in config.servers)
+  assert applied["add_device"] == f'sudo bash setup_relay.sh add-device "{device_key}" {port}'
   assert not qrgate.pending_path(scan_root).exists()
   audit = (scan_root / "audit.jsonl").read_text()
   assert '"qr_scanned"' in audit and '"qr_applied"' in audit and '"source":"qr"' in audit

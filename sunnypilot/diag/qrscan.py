@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 import os
 import secrets
+import subprocess
 import threading
 import time
 from pathlib import Path
@@ -89,9 +90,16 @@ class Scanner:
     atomic_write(state_path(self.root), json.dumps(self.state, ensure_ascii=False).encode())
 
   def _remote_port(self) -> int:
+    """A configured device keeps its port; a new one gets its own from its device key (no clashes on a
+    server shared by several cars, nobody picks ports by hand)."""
     try:
       return load_config(self.root).servers[0].remote_port
     except (ConfigError, IndexError):
+      pass
+    try:
+      public = diagctl.generate_device_key(self.root).with_suffix(".pub").read_text().strip()   # existing key or a new one
+      return diagctl.auto_remote_port(public)
+    except (OSError, ValueError, subprocess.SubprocessError):
       return DEFAULT_REMOTE_PORT
 
   def on_frame(self, gray: np.ndarray) -> None:

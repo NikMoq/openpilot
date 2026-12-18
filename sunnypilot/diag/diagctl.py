@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import base64
 import binascii
+import hashlib
 import json
 import re
 import sys
@@ -299,6 +300,17 @@ def vpn(args, root: Path) -> int:
   for node in nodes:
     print(f"  {node['name'] or '-'}: {node['outbound']['protocol']} {node['address']}:{node['port']}")
   return 0
+
+
+AUTO_PORT_BASE, AUTO_PORT_SPAN = 22100, 900   # 22001/22002 stay with the first two cars set up by hand
+
+
+def auto_remote_port(public_key: str) -> int:
+  """The tunnel port of a device set up by QR: taken from its own key, so every new comma gets its own
+  port without anyone choosing one (setup_relay.sh add-device refuses a port another key already holds)."""
+  parts = public_key.split()
+  material = parts[1] if len(parts) > 1 else public_key.strip()
+  return AUTO_PORT_BASE + int(hashlib.sha256(material.encode()).hexdigest(), 16) % AUTO_PORT_SPAN
 
 
 def add_device_command(public_key: str, remote_port: int) -> str:
