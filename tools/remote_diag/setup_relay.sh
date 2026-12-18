@@ -118,8 +118,26 @@ cmd_add_device() {
   valid_key "$key" || die "нужен публичный ключ OpenSSH в кавычках"
   valid_port "$port" || die "remote_port должен быть 1024..65535"
   id "$TUNNEL_USER" >/dev/null 2>&1 || die "сначала выполните init"
+  local material holder
+  material="$(echo "$key" | awk '{print $1" "$2}')"
+  # Each car holds its own port: two keys on one port knock each other off the tunnel.
+  holder="$(grep -F "permitlisten=\"127.0.0.1:$port\"" "$(keys_file)" 2>/dev/null | grep -vF " $material" | head -1 || true)"
+  [ -z "$holder" ] || die "порт $port уже занят другим устройством ($(echo "$holder" | awk '{print $NF}')); на comma: diagctl setup --remote-port <другой>"
   put_key "restrict,port-forwarding,permitlisten=\"127.0.0.1:$port\",command=\"/bin/false\"" "$key"
+  allow_home_port "$port"
   echo "Ключ устройства добавлен (порт $port)"
+}
+
+allow_home_port() {  # home keys (permitopen) may reach every device port: add the new one to each
+  local port="$1" file tmp
+  file="$(keys_file)"
+  [ -f "$file" ] || return 0
+  tmp="$(mktemp)"
+  awk -v p="permitopen=\"127.0.0.1:$port\"" '
+    /permitopen="127\.0\.0\.1:[0-9]+"/ && index($0, p) == 0 { sub(/permitopen="127\.0\.0\.1:[0-9]+"/, "&," p) }
+    { print }' "$file" > "$tmp"
+  install -m 600 -o "$TUNNEL_USER" -g "$TUNNEL_USER" "$tmp" "$file"
+  rm -f "$tmp"
 }
 
 cmd_add_home() {
