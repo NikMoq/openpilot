@@ -54,7 +54,7 @@ def test_running_or_other_processes_are_left_alone():
   ns, _ = _load()
   assert not ns["revive_if_dead"](_Proc("diagd", None))       # still running
   assert not ns["revive_if_dead"](_Proc("controlsd", -9))     # stock behaviour for everything else
-  assert set(ns["REVIVE_IF_DEAD"]) == {"diagd", "logpushd"}
+  assert set(ns["REVIVE_IF_DEAD"]) == {"diagd", "logpushd", "connectd"}
 
 
 def test_ensure_running_revives_before_start():

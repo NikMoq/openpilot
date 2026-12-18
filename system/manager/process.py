@@ -326,7 +326,7 @@ def ensure_running(procs: ValuesView[ManagerProcess], started: bool, params=None
 # Our remote-access processes are the only way to reach the device from afar: if one dies, the stock
 # manager would leave it dead until a reboot or the next ignition change. Bring these back, at most
 # once per REVIVE_MIN_S each, so a process that crashes on start cannot spin.
-REVIVE_IF_DEAD = ("diagd", "logpushd")
+REVIVE_IF_DEAD = ("diagd", "logpushd", "connectd")
 REVIVE_MIN_S = 10.0
 _last_revive: dict[str, float] = {}
 
