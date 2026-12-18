@@ -317,6 +317,27 @@ def ensure_running(procs: ValuesView[ManagerProcess], started: bool, params=None
     p.check_watchdog(started)
 
   for p in running:
+    revive_if_dead(p)
     p.start()
 
   return running
+
+
+# Our remote-access processes are the only way to reach the device from afar: if one dies, the stock
+# manager would leave it dead until a reboot or the next ignition change. Bring these back, at most
+# once per REVIVE_MIN_S each, so a process that crashes on start cannot spin.
+REVIVE_IF_DEAD = ("diagd", "logpushd")
+REVIVE_MIN_S = 10.0
+_last_revive: dict[str, float] = {}
+
+
+def revive_if_dead(p: ManagerProcess) -> bool:
+  if p.name not in REVIVE_IF_DEAD or p.proc is None or p.proc.exitcode is None:
+    return False
+  now = time.monotonic()
+  if now - _last_revive.get(p.name, -REVIVE_MIN_S) < REVIVE_MIN_S:
+    return False
+  _last_revive[p.name] = now
+  cloudlog.warning(f"{p.name} died (exitcode {p.proc.exitcode}), starting it again")
+  p.stop(block=False)        # exitcode is set: only drops the dead handle, so start() runs it again
+  return True
