@@ -3813,6 +3813,11 @@ This only toggles the visibility of the controls; it does not toggle the actual 
     <message><source>Show the QR code of your server to the driver camera. The settings are applied only after you confirm them. Available while the car is off.</source><translation>Покажите камере салона QR-код вашего сервера. Настройки применяются только после вашего подтверждения. Доступно, пока машина заглушена.</translation></message>
     <message><source>VPN QR code</source><translation>QR-код VPN</translation></message>
     <message><source>Show the QR code of your VPN subscription (the one the VPN service shows for its apps) to the driver camera. Available while the car is off.</source><translation>Покажите камере салона QR-код вашей VPN-подписки (тот, что VPN-сервис показывает для своих приложений). Доступно, пока машина заглушена.</translation></message>
+    <message><source>Logs to server</source><translation>Логи на сервер</translation></message>
+    <message><source>What the device sends to your server by itself: nothing, drive logs, or logs and road camera video. Video is recorded only in &quot;Logs + video&quot; (about 160 MB per minute of driving) and is sent after the logs.</source><translation>Что устройство само отправляет на ваш сервер: ничего, логи поездок или логи и видео дорожных камер. Видео записывается только в режиме «Логи + видео» (около 160 МБ за минуту поездки) и отправляется после логов.</translation></message>
+    <message><source>Off</source><translation>Выкл</translation></message>
+    <message><source>Logs</source><translation>Логи</translation></message>
+    <message><source>Logs + video</source><translation>Логи + видео</translation></message>
     <message><source>CHANGE</source><translation>ИЗМЕНИТЬ</translation></message>
     <message><source>How updates are downloaded: directly, through the VPN, through your server, or automatically (through them when they work, otherwise directly).</source><translation>Как загружаются обновления: напрямую, через VPN, через ваш сервер или автоматически (через них, когда они работают, иначе напрямую).</translation></message>
     <message><source>How OSM maps are downloaded: directly, through the VPN, through your server, or automatically.</source><translation>Как загружаются карты OSM: напрямую, через VPN, через ваш сервер или автоматически.</translation></message>

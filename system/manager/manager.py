@@ -19,6 +19,8 @@ from openpilot.system.athena.registration import register, UNREGISTERED_DONGLE_I
 from openpilot.common.swaglog import cloudlog, add_file_handler
 from openpilot.system.version import get_build_metadata, terms_version, training_version
 from openpilot.system.hardware.hw import Paths
+from openpilot.system.manager.ui_params import clear_all_keeping_ui_params
+from openpilot.sunnypilot.diag import logpush_mode
 
 
 def manager_init() -> None:
@@ -28,12 +30,13 @@ def manager_init() -> None:
 
   params = Params()
   params.put("LanguageSetting", "main_ru")
-  params.clear_all(ParamKeyFlag.CLEAR_ON_MANAGER_START)
-  params.clear_all(ParamKeyFlag.CLEAR_ON_ONROAD_TRANSITION)
-  params.clear_all(ParamKeyFlag.CLEAR_ON_OFFROAD_TRANSITION)
-  params.clear_all(ParamKeyFlag.CLEAR_ON_IGNITION_ON)
+  clear_all_keeping_ui_params(params, ParamKeyFlag.CLEAR_ON_MANAGER_START)
+  clear_all_keeping_ui_params(params, ParamKeyFlag.CLEAR_ON_ONROAD_TRANSITION)
+  clear_all_keeping_ui_params(params, ParamKeyFlag.CLEAR_ON_OFFROAD_TRANSITION)
+  clear_all_keeping_ui_params(params, ParamKeyFlag.CLEAR_ON_IGNITION_ON)
+  logpush_mode.ensure_default(params)
   if build_metadata.release_channel:
-    params.clear_all(ParamKeyFlag.DEVELOPMENT_ONLY)
+    clear_all_keeping_ui_params(params, ParamKeyFlag.DEVELOPMENT_ONLY)
 
   # device boot mode
   if params.get("DeviceBootMode") == 1:  # start in Always Offroad mode
@@ -141,13 +144,13 @@ def manager_thread() -> None:
     started = sm['deviceState'].started
 
     if started and not started_prev:
-      params.clear_all(ParamKeyFlag.CLEAR_ON_ONROAD_TRANSITION)
+      clear_all_keeping_ui_params(params, ParamKeyFlag.CLEAR_ON_ONROAD_TRANSITION)
     elif not started and started_prev:
-      params.clear_all(ParamKeyFlag.CLEAR_ON_OFFROAD_TRANSITION)
+      clear_all_keeping_ui_params(params, ParamKeyFlag.CLEAR_ON_OFFROAD_TRANSITION)
 
     ignition = any(ps.ignitionLine or ps.ignitionCan for ps in sm['pandaStates'] if ps.pandaType != log.PandaState.PandaType.unknown)
     if ignition and not ignition_prev:
-      params.clear_all(ParamKeyFlag.CLEAR_ON_IGNITION_ON)
+      clear_all_keeping_ui_params(params, ParamKeyFlag.CLEAR_ON_IGNITION_ON)
 
     # update onroad params, which drives pandad's safety setter thread
     if started != started_prev:

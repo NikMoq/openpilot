@@ -1,0 +1,128 @@
+import hashlib
+import importlib.util
+import io
+import os
+import time
+from pathlib import Path
+
+import test_remote_diag  # noqa: F401 -- installs the openpilot.sunnypilot module stubs
+from openpilot.sunnypilot.diag import logpushd
+
+ROOT = Path(__file__).resolve().parents[2]
+spec = importlib.util.spec_from_file_location("comma_log_receive", ROOT / "tools/remote_diag/comma_log_receive.py")
+receiver = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(receiver)
+
+
+def _seg(realdata, name, files=("rlog.zst", "qlog.zst"), lock=False, age=0):
+  d = realdata / name
+  d.mkdir(parents=True)
+  for f in files:
+    (d / f).write_bytes(name.encode() + f.encode())
+  if lock:
+    (d / "rlog.lock").write_text("")
+  t = time.time() - age  # noqa: TID251
+  os.utime(d, (t, t))
+  return d
+
+
+def test_only_closed_segments_are_pushed_oldest_first(tmp_path):
+  rd = tmp_path / "realdata"
+  _seg(rd, "00000005--f6ae5efaba--10", age=30)
+  _seg(rd, "00000005--f6ae5efaba--2", age=50)
+  _seg(rd, "00000005--f6ae5efaba--11", lock=True, age=20)
+  _seg(rd, "00000005--f6ae5efaba--12", age=0)          # newest: loggerd writes it
+  (rd / "boot").mkdir()
+  (rd / "crash").mkdir()
+  rels = [r for r, _ in logpushd.pending_files(rd, tmp_path / "icbm", set(), 0)]
+  assert rels == ["00000005--f6ae5efaba--2/rlog.zst", "00000005--f6ae5efaba--2/qlog.zst",
+                  "00000005--f6ae5efaba--10/rlog.zst", "00000005--f6ae5efaba--10/qlog.zst"]
+  done = {"00000005--f6ae5efaba--2/rlog.zst"}
+  assert "00000005--f6ae5efaba--2/rlog.zst" not in [r for r, _ in logpushd.pending_files(rd, tmp_path / "icbm", done, 0)]
+
+
+def test_icbm_files_wait_until_their_hour_is_over(tmp_path):
+  icbm = tmp_path / "icbm"
+  icbm.mkdir()
+  (icbm / "icbm_19700101_00.csv").write_text("x")
+  (icbm / "icbm_19700101_01.csv").write_text("y")
+  rels = [r for r, _ in logpushd.pending_files(tmp_path / "none", icbm, set(), 3600.5)]
+  assert rels == ["icbm_log/icbm_19700101_00.csv"]
+  assert all(logpushd.remote_path(r) for r in rels)
+
+
+def _put(root, rel, data, digest=None, size=None):
+  cmd = f"put {rel} {len(data) if size is None else size} {digest or hashlib.sha256(data).hexdigest()}"
+  return receiver.receive(cmd, io.BytesIO(data), str(root))
+
+
+def test_receiver_keeps_only_complete_verified_files(tmp_path):
+  rel = "00000005--f6ae5efaba--3/rlog.zst"
+  assert _put(tmp_path, rel, b"abc" * 1000) == "OK"
+  assert (tmp_path / rel).read_bytes() == b"abc" * 1000
+  assert _put(tmp_path, "00000005--f6ae5efaba--4/rlog.zst", b"short", size=99).startswith("ERR mismatch")
+  assert _put(tmp_path, "00000005--f6ae5efaba--4/rlog.zst", b"data", digest="0" * 64).startswith("ERR mismatch")
+  assert not (tmp_path / "00000005--f6ae5efaba--4/rlog.zst").exists()
+  assert not list(tmp_path.rglob("*.part"))
+
+
+def test_receiver_refuses_anything_but_a_log_put(tmp_path):
+  for cmd in ("", "ls", "put ../etc/passwd 1 " + "0" * 64, "put /etc/passwd 1 " + "0" * 64,
+              "put 00000005--f6ae5efaba--3/xcamera.hevc 1 " + "0" * 64, "put 00000005--f6ae5efaba--3/rlog.bz2 1 " + "0" * 64, "put x 1 2 3",
+              "rm 00000005--f6ae5efaba--3/rlog.zst 1 " + "0" * 64):
+    assert receiver.receive(cmd, io.BytesIO(b"x"), str(tmp_path)) == "ERR bad request"
+  assert not any(tmp_path.iterdir())
+
+
+def test_last_segment_of_a_drive_goes_once_loggerd_left_it(tmp_path):
+  # 17.12.2026: the final minute of the evening drive stayed on the comma until the next drive.
+  rd = tmp_path / "realdata"
+  last = _seg(rd, "00000008--c07dc51b82--106", age=0)
+  now = time.time()  # noqa: TID251
+  assert last not in logpushd.closed_segments(rd, now)                    # just written: maybe still open
+  assert last in logpushd.closed_segments(rd, now + logpushd.SETTLE_S + 1)  # quiet: finished
+  (last / "rlog.lock").write_text("")
+  assert last not in logpushd.closed_segments(rd, now + 3600)              # a lock always wins
+
+
+def test_video_goes_only_in_video_mode_and_after_all_logs(tmp_path):
+  rd = tmp_path / "realdata"
+  files = ("rlog.zst", "qlog.zst", "fcamera.hevc", "ecamera.hevc", "qcamera.ts")
+  _seg(rd, "00000009--0123456789--0", files=files, age=300)
+  _seg(rd, "00000009--0123456789--1", files=files, age=200)
+  logs_only = [r for r, _ in logpushd.pending_files(rd, tmp_path / "icbm", set(), time.time() + 1000)]  # noqa: TID251
+  assert logs_only and all(r.endswith(".zst") for r in logs_only)
+  rels = [r for r, _ in logpushd.pending_files(rd, tmp_path / "icbm", set(), time.time() + 1000, video=True)]  # noqa: TID251
+  assert rels[:len(logs_only)] == logs_only
+  assert rels[len(logs_only):] == [f"00000009--0123456789--{i}/{n}" for i in (0, 1)
+                                   for n in ("fcamera.hevc", "ecamera.hevc", "qcamera.ts")]
+  assert all(logpushd.remote_path(r) for r in rels)
+
+
+def test_receiver_takes_camera_files(tmp_path):
+  for name in ("fcamera.hevc", "ecamera.hevc", "dcamera.hevc", "qcamera.ts"):
+    assert _put(tmp_path, f"00000009--0123456789--0/{name}", b"video") == "OK"
+
+
+ED_A = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+ED_B = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+
+
+def test_each_listed_car_gets_its_own_folder_and_the_first_car_keeps_device(tmp_path):
+  devices = tmp_path / "devices"
+  devices.write_text(f"caddy2 {ED_B}\n# comment\nbad/name {ED_A}\ndevice {ED_A}\n")
+  auth = tmp_path / "auth"
+  base = str(tmp_path / "srv")
+  auth.write_text(f"publickey {ED_B}\n")
+  assert receiver.device_root(str(auth), str(devices), base) == os.path.join(base, "caddy2")
+  auth.write_text(f"publickey {ED_A}\n")                        # first car: not listed under a real name
+  assert receiver.device_root(str(auth), str(devices), base) == os.path.join(base, "device")
+  assert receiver.device_root(None, str(devices), base) == os.path.join(base, "device")
+  assert receiver.device_root(str(tmp_path / "none"), str(devices), base) == os.path.join(base, "device")
+  assert receiver.device_root(str(auth), str(tmp_path / "none"), base) == os.path.join(base, "device")
+  # same ICBM hour from two cars no longer collides
+  auth.write_text(f"publickey {ED_B}\n")
+  for root in (receiver.device_root(str(auth), str(devices), base), os.path.join(base, "device")):
+    assert _put(root, "icbm_log/icbm_20261218_10.csv", root.encode()) == "OK"
+  assert (tmp_path / "srv/caddy2/icbm_log/icbm_20261218_10.csv").read_bytes() != \
+         (tmp_path / "srv/device/icbm_log/icbm_20261218_10.csv").read_bytes()
