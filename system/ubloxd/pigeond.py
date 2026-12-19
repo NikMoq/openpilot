@@ -12,6 +12,7 @@ from cereal import messaging
 from openpilot.common.time_helpers import system_time_valid
 from openpilot.common.params import Params
 from openpilot.common.swaglog import cloudlog
+from openpilot.system.ubloxd import gps_assist
 from openpilot.system.hardware import TICI
 from openpilot.common.gpio import gpio_init, gpio_set
 from openpilot.system.hardware.tici.pins import GPIO
@@ -207,8 +208,9 @@ def init_pigeon(pigeon: TTYPigeon) -> bool:
       else:
         cloudlog.error(f"failed to restore almanac backup, status: {restore_status}")
 
-      # sending time to ublox
-      if system_time_valid():
+      # sending time to ublox - only a clock we can trust (see gps_assist.py: a comma without internet boots
+      # at its 2025 default, which system_time_valid() still accepts)
+      if system_time_valid() and gps_assist.time_trusted(Params()):
         t_now = datetime.now(UTC).replace(tzinfo=None)
         cloudlog.warning("Sending current time to ublox")
 
@@ -229,6 +231,17 @@ def init_pigeon(pigeon: TTYPigeon) -> bool:
           0
         ))
         pigeon.send_with_ack(msg, ack=UBLOX_ASSIST_ACK)
+      else:
+        cloudlog.warning("System time not trusted, not sent to ublox")
+
+      # last known position (where the car was parked), 20 km uncertainty: a fix in seconds, not minutes
+      position = gps_assist.last_position(Params())
+      if position is not None:
+        try:
+          pigeon.send_with_ack(add_ubx_checksum(gps_assist.position_payload(*position)), ack=UBLOX_ASSIST_ACK)
+          cloudlog.warning("Sent last known position to ublox")
+        except TimeoutError:
+          cloudlog.warning("ublox did not acknowledge the last known position")
 
       # try getting AssistNow if we have a token
       token = Params().get('AssistNowToken')
