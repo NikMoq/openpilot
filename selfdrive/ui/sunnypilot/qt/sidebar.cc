@@ -105,7 +105,8 @@ void SidebarSP::updateServerStatus(uint64_t now) {
     value = tr("NO NETWORK");
     color = disabled_color;
   }
-  setProperty("serverStatus", QVariant::fromValue(ItemStatus{{tr("SERVER"), value}, color}));
+  // Our comma Connect = our server channel: one CONNECT item (comma's athena is not used).
+  setProperty("serverStatus", QVariant::fromValue(ItemStatus{{tr("CONNECT"), value}, color}));
 
   vpn_configured = s.configured && s.vpn;
   QString vpn_value = tr("SEARCH");
@@ -150,18 +151,10 @@ void SidebarSP::drawMetricSized(QPainter &p, const QPair<QString, QString> &labe
 void SidebarSP::drawSidebar(QPainter &p) {
   Sidebar::drawSidebar(p);
   // metrics
-  if (!diag_configured) {
-    // Remote channel not set up: unchanged layout.
-    drawMetric(p, temp_status.first, temp_status.second, 310);
-    drawMetric(p, panda_status.first, panda_status.second, 440);
-    drawMetric(p, connect_status.first, connect_status.second, 570);
-    drawMetric(p, sunnylink_status.first, sunnylink_status.second, 700);
-    return;
-  }
-  // Server (and VPN) right below temperature; sunnylink only when it is on (unofficial devices keep it off).
+  // CONNECT (our server; VPN when set up) right below temperature, then panda; sunnylink only when it is on.
   QList<ItemStatus> metrics{temp_status, server_status};
   if (vpn_configured) metrics << vpn_status;
-  metrics << panda_status << connect_status;
+  metrics << panda_status;
   if (sunnylink_enabled) metrics << sunnylink_status;
   if (metrics.size() <= 4) {
     for (int i = 0; i < metrics.size(); i++) drawMetric(p, metrics[i].first, metrics[i].second, 310 + 130 * i);

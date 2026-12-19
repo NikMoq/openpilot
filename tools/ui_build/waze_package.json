@@ -1,16 +1,16 @@
 {
   "schema_version": 1,
-  "source_commit": "a408144cefb482998e50a95e5d19322952c95d07",
-  "source_note": "UI rebuilt 2026-12-18 from a git-archive snapshot (LF) of a408144 plus the Developer panel switch Logs to server (LogPushMode: off / logs / logs + video). Earlier (2026-12-16): the remote-access menu: server and VPN QR codes, VPN status and refresh settings, download routes (direct / VPN / server / auto), sidebar VPN indicator, no-network state; toolchain pq35-cam-native-arm.",
+  "source_commit": "60845f81e0430989ed4b2db3891b42f47f8b2f8e",
+  "source_note": "UI rebuilt 2026-12-19 from a git-archive snapshot (LF) of 60845f8 plus our comma Connect: settings section 'Connect' (connect_panel.h: drive stats + remote access, server/VPN QR codes, logs to server, download routes, device key; these left the Developer panel), Trips and Firehose sections removed, one CONNECT side panel item = our server channel (SERVER item gone). UI rebuilt 2026-12-18 from a git-archive snapshot (LF) of a408144 plus the Developer panel switch Logs to server (LogPushMode: off / logs / logs + video). Earlier (2026-12-16): the remote-access menu: server and VPN QR codes, VPN status and refresh settings, download routes (direct / VPN / server / auto), sidebar VPN indicator, no-network state; toolchain pq35-cam-native-arm.",
   "architecture": "AArch64",
   "python_abi": "CPython 3.12",
   "qt_version": "5.12.8",
   "compiler": "clang version 10.0.0-4ubuntu1 ",
   "source_normalization": "LF",
   "artifacts": {
-    "selfdrive/ui/ui": "a75280b53e88fe5ceb2470ec080982711096fedf2f65967100dbf4b58b7bf2b8",
+    "selfdrive/ui/ui": "599cf218374ef36fb7fbc980821a16f7aef0d38e35f1f4e6eff938359f40d7f1",
     "common/params_pyx.so": "d7911b4c65cd04971179c07bc1edf19b0b4206bf58c14c66fc7e02a885feb351",
-    "selfdrive/ui/translations/main_ru.qm": "de943039db2d5cdd6c799df570b18b2da697653c3c2fadd19b61555182fde29a"
+    "selfdrive/ui/translations/main_ru.qm": "fb646a2f1666c91f355d23e85de1c3cb6fa922e8c6c0d75c6ffcc4b69bcb04e4"
   },
   "source_sha256": {
     "common/params_keys.h": "cbb1477ce352ea52ef5a803d56b9527beaa50b2f0c87e7f6e0a01b4851c84d0d",
@@ -19,13 +19,15 @@
     "common/params_pyx.cpp": "0121be3b448e999058c57f8a53c781f6999e9ea3707b696d613a87b7f2abd581",
     "selfdrive/ui/sunnypilot/qt/offroad/settings/longitudinal/speed_limit/speed_limit_settings.cc": "199aa257db7ebdba1fe573a9feb795ba54098d2edb6f5b054895c006d8b3a7a5",
     "selfdrive/ui/sunnypilot/qt/offroad/settings/longitudinal/speed_limit/speed_limit_settings.h": "f1d05f9bfe69773788e0736b2c424b9e47859a71f32e1730eefe5b02eea743a2",
-    "selfdrive/ui/translations/main_ru.ts": "248b6a5de68c187561916c41ea4df22b15e649e92cec471214917e1bd78f5233",
+    "selfdrive/ui/translations/main_ru.ts": "73a2bc7783f714219b5fbc52849f9f631c07d51b5d17453b987ed018220fffab",
     "selfdrive/ui/sunnypilot/qt/diag_channel.h": "04c2b9835fab8f8facc939b360c3a860d20f2ca1c51f46e47bc565456a470f3c",
     "selfdrive/ui/sunnypilot/qt/diag_qr.h": "58d2caa399943a5cd69ec7f7086156e5a0ef9f900dde97ede68855bc942d43c2",
-    "selfdrive/ui/sunnypilot/qt/offroad/settings/developer_panel.cc": "dd7c77761ae669f5a3fceb3dd66e671e0dd3db62963a42b3522d3c7368db9e93",
-    "selfdrive/ui/sunnypilot/qt/offroad/settings/developer_panel.h": "727d9851f412142539692dc88609ff2d8c4648fbe11671ab46f06c08c46bc34c",
-    "selfdrive/ui/sunnypilot/qt/sidebar.cc": "c4cf02b69ec0655b4b7611437e3fc630873f4c1eb04999ad97ff9c99498f7ebe",
+    "selfdrive/ui/sunnypilot/qt/offroad/settings/developer_panel.cc": "3b9e1383c6212e76303bcd8db6a95f57f687fbf480dd99c7aab328e57b672c9c",
+    "selfdrive/ui/sunnypilot/qt/offroad/settings/developer_panel.h": "7a1264bafe170a9c2641f0179390035525aeeef91a4eb0813c6c55d84dc94ac3",
+    "selfdrive/ui/sunnypilot/qt/sidebar.cc": "2d03bb4cf76cfd6e32b29eac7fa3fbb2ea1ca0a46839c7f0f858c0a49829fddb",
     "selfdrive/ui/sunnypilot/qt/sidebar.h": "39ee561a4e408ef1d988e4d24eee8830359411b88a73e084ea8af4f4e60fe009",
-    "selfdrive/ui/sunnypilot/qt/offroad/settings/sunnylink_panel.cc": "2e6ce6f19f9bfcbc436b27669e0799c7b31797966492fab517e658e14b6f80ee"
+    "selfdrive/ui/sunnypilot/qt/offroad/settings/sunnylink_panel.cc": "2e6ce6f19f9bfcbc436b27669e0799c7b31797966492fab517e658e14b6f80ee",
+    "selfdrive/ui/sunnypilot/qt/offroad/settings/connect_panel.h": "e6242be04d886ed7d740b1d0cf10e6b0a0d62c9e3ece4134a7945dbfe757ce10",
+    "selfdrive/ui/sunnypilot/qt/offroad/settings/settings.cc": "d00aa20ae7be9bc1eddfaefa2b790525eb4313ac5bf19bc78c3c9200394bd49f"
   }
 }
