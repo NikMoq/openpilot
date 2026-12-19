@@ -29,7 +29,7 @@ STATS = DIAG / "drivestats.json"
 STATUS = DIAG / "status.json"
 MILE_M = 1609.344
 WEEK_S = 7 * 24 * 3600
-MOVING_M = 100            # a route counts as a drive once it covered this much
+MOVING_M = 300            # a route counts as a drive once it covered this much (a parked start creeps ~100 m)
 PING_FRESH_S = 90         # diagd rewrites status.json while it runs
 SCAN_S = 60
 SURE_S = 300              # GPS and device clock within this = the time is right

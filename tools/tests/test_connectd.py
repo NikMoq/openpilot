@@ -30,7 +30,7 @@ def test_stats_all_time_and_past_week_in_the_units_the_ui_expects():
   connectd.add_segment(data, "00000005--a", "00000005--a--0", {"start": now - 30 * DAY, "minutes": 1.0, "meters": 1000})
   connectd.add_segment(data, "00000005--a", "00000005--a--1", {"start": now - 30 * DAY + 60, "minutes": 1.0, "meters": 609.344})
   connectd.add_segment(data, "00000010--b", "00000010--b--0", {"start": now - 2 * DAY, "minutes": 30.0, "meters": 16093.44})
-  connectd.add_segment(data, "00000011--c", "00000011--c--0", {"start": now - DAY, "minutes": 5.0, "meters": 20})  # parked
+  connectd.add_segment(data, "00000011--c", "00000011--c--0", {"start": now - DAY, "minutes": 5.0, "meters": 120})  # parked: crept 120 m
   s = connectd.summary(data, now)
   assert s["all"] == {"routes": 2, "distance": 11.0, "minutes": 32.0}     # miles: the UI converts to km itself
   assert s["week"] == {"routes": 1, "distance": 10.0, "minutes": 30.0}
