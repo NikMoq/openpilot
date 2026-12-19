@@ -4428,4 +4428,69 @@ Default: %1. Custom HTTPS sources do not use the backup. Source and direction da
     <name>PanelBackButton</name>
     <message><source>Back</source><translation>Назад</translation></message>
 </context>
+<context>
+    <name>ConnectPanel</name>
+    <message><source>Remote access</source><translation>Удалённый доступ</translation></message>
+    <message><source>ENABLE</source><translation>ВКЛЮЧИТЬ</translation></message>
+    <message><source>Access to this device from your computer through your own server. Set it up with the server QR code below; a VPN QR code adds a way around operator whitelists. When it is not always on, it turns itself off after the selected time.</source><translation>Доступ к устройству с вашего компьютера через ваш собственный сервер. Настраивается QR-кодом сервера ниже; QR-код VPN добавляет обход белых списков оператора. Если доступ не постоянный, он выключится сам по истечении выбранного времени.</translation></message>
+    <message><source>Turn off remote access now?</source><translation>Выключить удалённый доступ сейчас?</translation></message>
+    <message><source>Turn Off</source><translation>Отключить</translation></message>
+    <message><source>1 hour</source><translation>1 час</translation></message>
+    <message><source>4 hours</source><translation>4 часа</translation></message>
+    <message><source>24 hours</source><translation>24 часа</translation></message>
+    <message><source>Enable remote access for</source><translation>Включить удалённый доступ на</translation></message>
+    <message><source>Relay server</source><translation>Сервер</translation></message>
+    <message><source>How the device reaches your server right now. It picks the way by itself: through the VPN first, then directly (Reality, Hysteria2, XHTTP, gRPC, WebSocket, Shadowsocks, plain SSH).</source><translation>Как устройство сейчас связано с сервером. Способ выбирается сам: сначала через VPN, затем напрямую (Reality, Hysteria2, XHTTP, gRPC, WebSocket, Shadowsocks, обычный SSH).</translation></message>
+    <message><source>Logs to server</source><translation>Логи на сервер</translation></message>
+    <message><source>Off</source><translation>Выкл.</translation></message>
+    <message><source>Logs</source><translation>Логи</translation></message>
+    <message><source>Logs + video</source><translation>Логи + видео</translation></message>
+    <message><source>VPN</source><translation>VPN</translation></message>
+    <message><source>SETTINGS</source><translation>НАСТРОИТЬ</translation></message>
+    <message><source>Servers of your VPN subscription. The device checks them by itself and uses the fastest one that works. The list is downloaded again from the VPN service every few hours; nothing runs while there is no internet.</source><translation>Серверы вашей VPN-подписки. Устройство само проверяет их и использует самый быстрый рабочий. Список заново загружается у VPN-сервиса раз в несколько часов; без интернета ничего не работает.</translation></message>
+    <message><source>Update the server list every %1 h</source><translation>Обновлять список серверов раз в %1 ч</translation></message>
+    <message><source>Update the server list now</source><translation>Обновить список серверов сейчас</translation></message>
+    <message><source>VPN servers</source><translation>Серверы VPN</translation></message>
+    <message><source>Updates (GitHub)</source><translation>Обновления (GitHub)</translation></message>
+    <message><source>CHANGE</source><translation>ИЗМЕНИТЬ</translation></message>
+    <message><source>How updates are downloaded: directly, through the VPN, through your server, or automatically (through them when they work, otherwise directly).</source><translation>Как загружаются обновления: напрямую, через VPN, через ваш сервер или автоматически (через них, когда они работают, иначе напрямую).</translation></message>
+    <message><source>OSM maps</source><translation>Карты OSM</translation></message>
+    <message><source>How OSM maps are downloaded: directly, through the VPN, through your server, or automatically.</source><translation>Как загружаются карты OSM: напрямую, через VPN, через ваш сервер или автоматически.</translation></message>
+    <message><source>Server QR code</source><translation>QR-код сервера</translation></message>
+    <message><source>SCAN</source><translation>ОТКРЫТЬ</translation></message>
+    <message><source>Show the QR code of your server to the driver camera. The settings are applied only after you confirm them. Available while the car is off.</source><translation>Покажите камере салона QR-код вашего сервера. Настройки применяются только после вашего подтверждения. Доступно, пока машина заглушена.</translation></message>
+    <message><source>VPN QR code</source><translation>QR-код VPN</translation></message>
+    <message><source>Show the QR code of your VPN subscription (the one the VPN service shows for its apps) to the driver camera. Available while the car is off.</source><translation>Покажите камере салона QR-код вашей VPN-подписки (тот, что VPN-сервис показывает для своих приложений). Доступно, пока машина заглушена.</translation></message>
+    <message><source>Device key</source><translation>Ключ устройства</translation></message>
+    <message><source>SHOW</source><translation>ПОКАЗАТЬ</translation></message>
+    <message><source>Shows the setup_relay.sh add-device command with this device's key as a QR code for your phone.</source><translation>Показывает команду setup_relay.sh add-device с ключом этого устройства в виде QR-кода для телефона.</translation></message>
+    <message><source>Direct</source><translation>Напрямую</translation></message>
+    <message><source>Through VPN</source><translation>Через VPN</translation></message>
+    <message><source>Through server</source><translation>Через сервер</translation></message>
+    <message><source>Auto</source><translation>Авто</translation></message>
+    <message><source>connected</source><translation>подключено</translation></message>
+    <message><source>connecting</source><translation>подключение</translation></message>
+    <message><source>retrying</source><translation>повтор</translation></message>
+    <message><source>no device key</source><translation>нет ключа устройства</translation></message>
+    <message><source>configuration error</source><translation>ошибка настроек</translation></message>
+    <message><source>no internet</source><translation>нет интернета</translation></message>
+    <message><source>off</source><translation>выключен</translation></message>
+    <message><source>not set up</source><translation>не настроен</translation></message>
+    <message><source>always on</source><translation>всегда включён</translation></message>
+    <message><source>TURN OFF</source><translation>ВЫКЛЮЧИТЬ</translation></message>
+    <message><source>%1 h %2 min left</source><translation>осталось %1 ч %2 мин</translation></message>
+    <message><source>%1 min left</source><translation>осталось %1 мин</translation></message>
+    <message><source>through VPN</source><translation>через VPN</translation></message>
+    <message><source>not set</source><translation>не задан</translation></message>
+    <message><source>%1 servers, %2 selected</source><translation>серверов: %1, отобрано: %2</translation></message>
+    <message><source>in use</source><translation>используется</translation></message>
+    <message><source>error: %1</source><translation>ошибка: %1</translation></message>
+    <message><source>checking servers</source><translation>проверка серверов</translation></message>
+    <message><source>waiting for the channel</source><translation>ждёт канала</translation></message>
+    <message><source>through server</source><translation>через сервер</translation></message>
+    <message><source>unavailable</source><translation>недоступно</translation></message>
+    <message><source>auto</source><translation>авто</translation></message>
+    <message><source>direct</source><translation>напрямую</translation></message>
+    <message><source>What the device sends to your server by itself: nothing, drive logs, or logs and road camera video. Logs go up during the drive; video is recorded only in "Logs + video" (about 160 MB per minute of driving) and is sent when the car is parked. When space runs out, the device deletes video before logs.</source><translation>Что устройство само отправляет на ваш сервер: ничего, логи поездок или логи и видео с камер. Логи уходят прямо в поездке; видео пишется только в режиме «Логи + видео» (около 160 МБ на минуту езды) и отправляется на стоянке. Когда кончается место, сначала удаляется видео, логи — последними.</translation></message>
+</context>
 </TS>

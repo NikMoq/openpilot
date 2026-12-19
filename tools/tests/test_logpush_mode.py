@@ -57,8 +57,8 @@ def test_video_encoder_runs_only_in_video_mode_while_driving():
 
 
 def test_ui_switch_uses_the_same_key_and_order():
-  cc = (ROOT / "selfdrive/ui/sunnypilot/qt/offroad/settings/developer_panel.cc").read_text(encoding="utf-8")
-  assert re.search(r'ButtonParamControlSP\("LogPushMode".*?\{tr\("Off"\), tr\("Logs"\), tr\("Logs \+ video"\)\}', cc, re.S)
+  cc = (ROOT / "selfdrive/ui/sunnypilot/qt/offroad/settings/connect_panel.h").read_text(encoding="utf-8")   # comma Connect section
+  assert re.search(r'ButtonParamControlSP\("LogPushMode".*?\{T\("Off"\), T\("Logs"\), T\("Logs \+ video"\)\}', cc, re.S)
   ts = (ROOT / "selfdrive/ui/translations/main_ru.ts").read_text(encoding="utf-8")
   for src, ru in (("Logs to server", "Логи на сервер"), ("Off", "Выкл"), ("Logs", "Логи"), ("Logs + video", "Логи + видео")):
     assert f"<source>{src}</source><translation>{ru}</translation>" in ts

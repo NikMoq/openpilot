@@ -27,7 +27,7 @@
 
 #include "common/params.h"
 #include "selfdrive/ui/sunnypilot/qt/diag_qr.h"
-#include "selfdrive/ui/sunnypilot/qt/offroad/settings/developer_panel.h"
+#include "selfdrive/ui/sunnypilot/qt/offroad/settings/connect_panel.h"
 #include "selfdrive/ui/sunnypilot/qt/offroad/settings/settings.h"
 #include "selfdrive/ui/sunnypilot/qt/sidebar.h"
 
@@ -42,7 +42,9 @@ static void seedParams() {
   for (const auto &pair : std::vector<std::pair<std::string, std::string>>{
       {"LanguageSetting", "main_ru"}, {"IsMetric", "1"}, {"IsOffroad", "1"}, {"IsOnroad", "0"},
       {"OpenpilotEnabledToggle", "1"}, {"ShowAdvancedControls", "1"}, {"SunnylinkEnabled", "0"},
-      {"Version", "0.9.8-preview"}, {"GitBranch", "waze"}, {"DongleId", "0123456789abcdef"}}) {
+      {"Version", "0.9.8-preview"}, {"GitBranch", "waze"}, {"DongleId", "0123456789abcdef"},
+      // What connectd answers (comma Connect drive stats window): 11 drives, 278 km, 5 h.
+      {"ApiCache_DriveStats", R"({"all":{"routes":11,"distance":172.5,"minutes":326.0},"week":{"routes":10,"distance":172.43,"minutes":325.7}})"}}) {
     params.put(pair.first, pair.second);
   }
   capnp::MallocMessageBuilder message;
@@ -108,21 +110,24 @@ static void scenario(const QString &root, const QString &kind) {
   // "none": empty directory -> channel not set up.
 }
 
-static bool captureSettings(SettingsWindowSP &window, const QString &root, const QString &kind, const QString &path) {
+static bool captureSettings(SettingsWindowSP &window, const QString &root, const QString &kind, const QString &path,
+                            bool bottom = true) {
   scenario(root, kind);
   window.setCurrentPanel(0);
   settle(100);
-  window.setCurrentPanel(14);
+  window.setCurrentPanel(2);  // comma Connect
   settle();
-  auto *panel = window.findChild<DeveloperPanelSP *>();
+  ConnectPanel *panel = nullptr;
+  for (auto *w : window.findChildren<ListWidgetSP *>()) {
+    if ((panel = dynamic_cast<ConnectPanel *>(w))) break;
+  }
   if (!panel) return false;
-  QMetaObject::invokeMethod(panel, "refreshDiag");
   for (auto *scroll : window.findChildren<QScrollArea *>()) {
     if (scroll->isVisible() && scroll->isAncestorOf(panel)) {
-      scroll->verticalScrollBar()->setValue(scroll->verticalScrollBar()->maximum());
+      scroll->verticalScrollBar()->setValue(bottom ? scroll->verticalScrollBar()->maximum() : 0);
     }
   }
-  settle();
+  settle(2500);  // the panel refreshes itself every 2 s
   return window.grab().save(path);
 }
 
@@ -211,15 +216,16 @@ int main(int argc, char **argv) {
   window.show();
   settle(500);
   bool ok = true;
-  ok &= captureSettings(window, diag_root, "session", output + "/01-developer-session-connected.png");
-  ok &= captureSettings(window, diag_root, "always", output + "/02-developer-always-on-searching.png");
-  ok &= captureSettings(window, diag_root, "none", output + "/03-developer-not-set-up.png");
-  ok &= captureSettings(window, diag_root, "vpn", output + "/09-developer-vpn.png");
-  ok &= captureSettings(window, diag_root, "nonet", output + "/10-developer-no-internet.png");
+  ok &= captureSettings(window, diag_root, "session", output + "/00-connect-top-stats.png", false);
+  ok &= captureSettings(window, diag_root, "session", output + "/01-connect-session-connected.png");
+  ok &= captureSettings(window, diag_root, "always", output + "/02-connect-always-on-searching.png");
+  ok &= captureSettings(window, diag_root, "none", output + "/03-connect-not-set-up.png");
+  ok &= captureSettings(window, diag_root, "vpn", output + "/09-connect-vpn.png");
+  ok &= captureSettings(window, diag_root, "nonet", output + "/10-connect-no-internet.png");
 
-  const QPixmap a = captureSidebar(diag_root, "none", false, "Канал не настроен:\nкак сейчас");
-  const QPixmap b = captureSidebar(diag_root, "session", false, "sunnylink выкл. (Mr.One):\nСЕРВЕР под температурой");
-  const QPixmap c = captureSidebar(diag_root, "vpn", false, "Канал через VPN:\nСЕРВЕР + VPN (страна)");
+  const QPixmap a = captureSidebar(diag_root, "none", false, "Канал не настроен:\nCONNECT выкл.");
+  const QPixmap b = captureSidebar(diag_root, "session", false, "Канал на связи:\nCONNECT = наш сервер");
+  const QPixmap c = captureSidebar(diag_root, "vpn", false, "Канал через VPN:\nCONNECT + VPN (страна)");
   const QPixmap d = captureSidebar(diag_root, "nonet", false, "Нет интернета:\nвсё на паузе");
   QPixmap sidebars(a.width() * 4, a.height());
   QPainter painter(&sidebars);
