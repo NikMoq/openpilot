@@ -35,10 +35,11 @@ def bound():
   cls = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == 'CarController')
   # Execute the complete production update method, preserving all branches.
   body = [node for node in cls.body if isinstance(node, ast.Assign) or
-          isinstance(node, ast.FunctionDef) and node.name == 'update']
+          isinstance(node, ast.FunctionDef) and node.name in ('update', '_recover_blocked_icbm', '_new_icbm_coordinator')]
   module = ast.fix_missing_locations(ast.Module(body=[ast.ClassDef(
     name='BoundController', bases=[], keywords=[], body=body, decorator_list=[])], type_ignores=[]))
-  namespace = {'StockFeedback': pq.StockFeedback,
+  namespace = {'StockFeedback': pq.StockFeedback, 'PQICBMCoordinator': pq.PQICBMCoordinator,
+               'carlog': NS(warning=lambda *a, **k: None),
                'structs': NS(IntelligentCruiseButtonManagement=NS(SendButtonState=BUTTON))}
   exec(compile(module, str(path), 'exec'), namespace)
   controller = namespace['BoundController']()
@@ -47,6 +48,8 @@ def bound():
   controller.CP = NS(pcmCruise=True, openpilotLongitudinalControl=False)
   controller.apply_torque_last = 0
   controller.gra_acc_counter_last = None
+  controller.icbm_blocked_since = None
+  controller.icbm_recoveries = 0
   controller.icbm_coordinator = pq.PQICBMCoordinator(
     transaction_timeout_s=1, feedback_max_age_s=.12, release_max_age_s=.12,
     settle_s=.08, echo_max_age_s=.5, native_bus=0, returned_bus=130)
@@ -147,3 +150,36 @@ def test_target_attainment_keeps_pending_release_and_firmware_ownership(bound):
   assert coordinator.transaction.pending is None
   assert coordinator.transaction.state == pq.TransactionState.IDLE
   assert bound.controller.icbm_command is None
+
+
+def _block(bound, now=10.002):
+  bound.step(now)
+  coordinator = bound.controller.icbm_coordinator
+  coordinator._block("driver_button_during_step", now)
+  return coordinator
+
+
+def test_blocked_icbm_recovers_once_panda_is_idle_and_no_button_is_held(bound):
+  # Road 17.12.2026: one press per drive, then BLOCKED until the end of the drive.
+  old = _block(bound)
+  bound.sp.icbm_firmware_state, bound.sp.icbm_firmware_request_id = 3, 1
+  bound.step(10.5)
+  assert bound.controller.icbm_coordinator is old and old.blocked_reason   # blocked for < 1 s so far
+  bound.step(11.6)
+  assert bound.controller.icbm_coordinator is not old
+  assert bound.controller.icbm_coordinator.blocked_reason is None and bound.controller.icbm_recoveries == 1
+
+
+@pytest.mark.parametrize('case', ['press_in_flight', 'driver_button', 'unpaired'])
+def test_blocked_icbm_stays_blocked_while_anything_may_still_press(bound, case):
+  old = _block(bound)
+  bound.sp.icbm_firmware_state = 3
+  if case == 'press_in_flight':
+    bound.sp.icbm_firmware_state = 1
+  elif case == 'driver_button':
+    bound.cs.gra_stock_values['GRA_Down_kurz'] = 1
+  else:
+    bound.sp.icbm_signature_matched = False
+  for now in (10.5, 11.1, 12.0):
+    bound.step(now)
+  assert bound.controller.icbm_coordinator is old and old.blocked_reason

@@ -296,7 +296,7 @@ def test_latched_release_without_fresh_idle_returns_cannot_complete_settle():
   assert c.state == State.WAIT_RELEASE
 
 
-@pytest.mark.parametrize("change", [dict(target=130), dict(speed_unit="mph"), dict(ready=False),
+@pytest.mark.parametrize("change", [dict(speed_unit="mph"), dict(ready=False),
                                     dict(readiness_fresh=False), dict(active=False), dict(radar_fresh=False),
                                     dict(paired_firmware=False)])
 def test_pending_invalidation_latches_without_fake_lease_cancellation(change):
@@ -406,3 +406,30 @@ def test_invalid_raw_timestamp_units_or_types_latch_pending_block(timestamp_ns):
   with pytest.raises(ValueError):
     c.observe(timestamp_ns, 0x38a, payload(0), 0)
   assert c.state == State.BLOCKED and c.transaction.unresolved is issued
+
+
+def test_moving_planner_target_does_not_abort_the_step_in_flight():
+  # Road capture 17.12.2026: the planner target moved 73 -> 76 -> 79 km/h within 0.1 s, and every
+  # first press was latched-blocked ("target_or_unit_replaced") - ICBM pressed once per drive.
+  c = coordinator()
+  start(c)
+  issued = c.transaction.pending
+  assert update(c, .01, target=130) is None
+  assert update(c, .02, target=95) is None
+  assert c.blocked_reason is None and c.transaction.pending is issued
+
+
+def test_firmware_completing_after_the_release_echo_is_not_a_conflicting_release():
+  # Road 17.12.2026 evening: 12 blocks "conflicting_release_timestamp". The release echo arrived while the
+  # Panda still reported the press in flight (state 1); the coordinator passed that echo as "not released"
+  # and a frame later, with state 3, as "released" - same timestamp, opposite value.
+  c = coordinator()
+  pair(c, 0, 14)
+  assert update(c, .002, firmware_status=_firmware_status(0, 0)) == "SET"
+  in_flight = _firmware_status(1, 1, 3)
+  pair(c, .02, 15, "SET")
+  assert update(c, .022, 79, firmware_status=in_flight) is None
+  pair(c, .04, 0)
+  assert update(c, .042, 79, firmware_status=in_flight) is None
+  assert update(c, .044, 79, firmware_status=_firmware_status(1, 3, 3)) is None
+  assert c.blocked_reason is None

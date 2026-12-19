@@ -29,10 +29,11 @@ from .pq_button_transaction import NativeRelease, PQButtonTransaction, StockFeed
 class PQICBMCoordinator:
   def __init__(self, *, transaction_timeout_s: float, feedback_max_age_s: float,
                release_max_age_s: float, settle_s: float, echo_max_age_s: float,
-               native_bus: int, returned_bus: int):
+               native_bus: int, returned_bus: int, model=None):
     self.transaction = PQButtonTransaction(transaction_timeout_s=transaction_timeout_s,
                                           feedback_max_age_s=feedback_max_age_s,
-                                          release_max_age_s=release_max_age_s, settle_s=settle_s)
+                                          release_max_age_s=release_max_age_s, settle_s=settle_s,
+                                          model=model)
     self.observer = PQButtonEchoObserver(max_age=echo_max_age_s, native_bus=native_bus, returned_bus=returned_bus)
     self._blocked_reason = None
     self._blocked_at = None
@@ -233,8 +234,9 @@ class PQICBMCoordinator:
     transport_allowed = (paired_firmware is True and ready is True and readiness_fresh is True
                          and active is True and radar_fresh is True and target_fresh is True)
     if press is not None:
-      if (target, speed_unit) != (press.target, press.speed_unit):
-        self._block("target_or_unit_replaced", now)
+      # A moving planner target does not abort the step in flight (see PQButtonTransaction.update).
+      if speed_unit != press.speed_unit:
+        self._block("unit_replaced", now)
         return None
       if not transport_allowed:
         self._block("pairing_readiness_or_eligibility_lost", now)
@@ -255,8 +257,13 @@ class PQICBMCoordinator:
                                     and firmware_status.get("panda_count") == 1
                                     and firmware_status.get("request_id") == press.sequence
                                     and firmware_status.get("state") == 3)
-      if not firmware_release_confirmed and release is not None:
-        release = NativeRelease(False, release.observed_at, release.fresh)
+      # Until the firmware reports COMPLETE, a released echo is not yet usable: withhold it (no new
+      # observation) instead of re-labelling it "pressed". Re-labelling made the same echo timestamp
+      # arrive first as pressed, then as released once the status caught up, and the transaction
+      # blocked on "conflicting_release_timestamp" (12 times in one evening drive). Genuine pressed
+      # echoes still pass through unchanged.
+      if not firmware_release_confirmed and release is not None and release.released:
+        release = None
     issued = self.transaction.update(now=now, target=target, speed_unit=speed_unit,
                                      ready=allowed, active=allowed, target_fresh=target_fresh,
                                      feedback=feedback, release=release)

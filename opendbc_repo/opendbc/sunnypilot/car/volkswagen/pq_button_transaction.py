@@ -21,7 +21,8 @@ from dataclasses import dataclass
 from enum import Enum
 import math
 
-from .pq_button_selection import PQButton, _valid_display_speed, select_pq_button
+from .pq_button_model import PQButtonModel
+from .pq_button_selection import PQButton, _valid_display_speed
 
 
 class TransactionState(str, Enum):
@@ -64,7 +65,7 @@ def _finite_number(value):
 
 class PQButtonTransaction:
   def __init__(self, *, transaction_timeout_s: float, feedback_max_age_s: float,
-               release_max_age_s: float, settle_s: float):
+               release_max_age_s: float, settle_s: float, model: PQButtonModel | None = None):
     for name, value in (("transaction_timeout_s", transaction_timeout_s),
                         ("feedback_max_age_s", feedback_max_age_s),
                         ("release_max_age_s", release_max_age_s), ("settle_s", settle_s)):
@@ -76,6 +77,8 @@ class PQButtonTransaction:
     self.feedback_max_age_s = feedback_max_age_s
     self.release_max_age_s = release_max_age_s
     self.settle_s = settle_s
+    # How this car answers each button (learned; see pq_button_model.py). Shared across blocks/recoveries.
+    self.model = model if model is not None else PQButtonModel()
     self.state = TransactionState.IDLE
     self.pending: Press | None = None
     self.unresolved: Press | None = None
@@ -135,10 +138,17 @@ class PQButtonTransaction:
       if not eligible:
         self._block("readiness_or_input_lost", now)
         return None
-      if (target, speed_unit) != (self.pending.target, self.pending.speed_unit):
-        self._block("target_or_unit_replaced", now)
+      # One press is one stock step toward the target. The planner target moves every few
+      # frames (curve/map speed, 73 -> 76 -> 79 km/h within 0.1 s on the road); that must not
+      # abort a step already on the bus. The latched press.target still bounds the accepted
+      # feedback, and the next press uses the new target. A unit change does block.
+      if speed_unit != self.pending.speed_unit:
+        self._block("unit_replaced", now)
         return None
       if now >= self.pending.deadline:
+        # No (stable) change in time: this button may not move this car (Maxi: RES does nothing).
+        moved = self._feedback_speed if self._feedback_speed != self.pending.baseline_speed else None
+        self.model.observe(self.pending.button, self.pending.baseline_speed, moved)
         self._block("deadline_elapsed", now)
         return None
     elif not eligible:
@@ -155,7 +165,7 @@ class PQButtonTransaction:
       # Begin only from a caller-confirmed released baseline with fresh stock.
       if not stock_ok or not release_ok:
         return None
-      action = select_pq_button(target, feedback.speed, speed_unit)
+      action = self.model.select(target, feedback.speed, speed_unit)
       if action is None:
         return None
       self._sequence = 1 if self._sequence >= 0xffff else self._sequence + 1
@@ -177,6 +187,7 @@ class PQButtonTransaction:
         speed = int(feedback.speed)
         if speed != press.baseline_speed:
           if not min(press.baseline_speed, press.target) <= speed <= max(press.baseline_speed, press.target):
+            self.model.observe(press.button, press.baseline_speed, speed)
             self._block("unexpected_feedback", now)
             return None
           if (speed != self._feedback_speed or self._stable_since is None
@@ -223,6 +234,7 @@ class PQButtonTransaction:
       # time; wall-clock passage alone never completes a transaction.
       settled_after = max(self._stable_since, self._release_at) + self.settle_s
       if feedback.observed_at >= settled_after:
+        self.model.observe(press.button, press.baseline_speed, self._feedback_speed)
         self.pending = None
         self.state = TransactionState.IDLE
     return None  # A completion never also issues a second press in this call.
