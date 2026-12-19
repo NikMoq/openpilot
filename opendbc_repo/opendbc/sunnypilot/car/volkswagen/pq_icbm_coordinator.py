@@ -29,10 +29,11 @@ from .pq_button_transaction import NativeRelease, PQButtonTransaction, StockFeed
 class PQICBMCoordinator:
   def __init__(self, *, transaction_timeout_s: float, feedback_max_age_s: float,
                release_max_age_s: float, settle_s: float, echo_max_age_s: float,
-               native_bus: int, returned_bus: int):
+               native_bus: int, returned_bus: int, model=None):
     self.transaction = PQButtonTransaction(transaction_timeout_s=transaction_timeout_s,
                                           feedback_max_age_s=feedback_max_age_s,
-                                          release_max_age_s=release_max_age_s, settle_s=settle_s)
+                                          release_max_age_s=release_max_age_s, settle_s=settle_s,
+                                          model=model)
     self.observer = PQButtonEchoObserver(max_age=echo_max_age_s, native_bus=native_bus, returned_bus=returned_bus)
     self._blocked_reason = None
     self._blocked_at = None

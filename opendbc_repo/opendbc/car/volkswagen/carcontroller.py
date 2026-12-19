@@ -8,6 +8,7 @@ from opendbc.car.interfaces import CarControllerBase
 from opendbc.car.volkswagen import mqbcan, pqcan
 from opendbc.car.volkswagen.values import CanBus, CarControllerParams, VolkswagenFlags
 from opendbc.sunnypilot.car.volkswagen.icbm import IntelligentCruiseButtonManagementInterface
+from opendbc.sunnypilot.car.volkswagen.pq_button_model import PQButtonModel
 from opendbc.sunnypilot.car.volkswagen.pq_icbm_coordinator import PQICBMCoordinator, StockFeedback
 
 VisualAlert = structs.CarControl.HUDControl.VisualAlert
@@ -48,6 +49,8 @@ class CarController(CarControllerBase, IntelligentCruiseButtonManagementInterfac
     self.icbm_blocked_since = None
     self.icbm_recoveries = 0
     if CP.flags & VolkswagenFlags.PQ:
+      # One button layout per drive, learned from this car's answers; it outlives coordinator recoveries.
+      self.icbm_button_model = PQButtonModel(CP.carFingerprint)
       self.icbm_coordinator = self._new_icbm_coordinator()
 
   def _new_icbm_coordinator(self):
@@ -59,6 +62,7 @@ class CarController(CarControllerBase, IntelligentCruiseButtonManagementInterfac
       echo_max_age_s=self.ICBM_ECHO_MAX_AGE_S,
       native_bus=0,
       returned_bus=130,
+      model=getattr(self, "icbm_button_model", None),
     )
 
   def _recover_blocked_icbm(self, now_s, CS, manual_button_pressed, paired_firmware, firmware_state, firmware_request_id):
@@ -254,6 +258,10 @@ class CarController(CarControllerBase, IntelligentCruiseButtonManagementInterfac
         target_eligible=target_eligible, feedback=feedback, paired_firmware=paired_firmware,
         firmware_status=firmware_status)
       self._recover_blocked_icbm(now_s, CS, manual_button_pressed, paired_firmware, firmware_state, firmware_request_id)
+      layout = tuple(sorted((b, e.value) for b, e in self.icbm_coordinator.transaction.model.effects.items()))
+      if layout != getattr(self, "_icbm_layout_logged", None):
+        self._icbm_layout_logged = layout
+        carlog.warning(f"ICBM button layout: {dict(layout)}")   # how this car answers RES/SET/UP/DOWN
       pending = self.icbm_coordinator.transaction.pending
       if pending is not None:
         status_owns_request = (firmware_status_valid and firmware_signature_matched and firmware_protocol_valid
