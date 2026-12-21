@@ -39,7 +39,7 @@ def controller(pq, torque):
              STEER_DELTA_UP=6, STEER_DELTA_DOWN=10, STEER_TIME_STUCK_TORQUE=6, STEER_TIME_ALERT=350)
   c.apply_torque_last = int(torque * 300)
   c.hca_frame_timer_running, c.hca_frame_same_torque = 40, 0
-  c.gra_acc_counter_last, c.icbm_coordinator = None, None
+  c.gra_acc_counter_last, c.icbm_coordinator, c.lead_frame = None, None, None
   c.CAN = NS(pt=0)
   packer = NS(make_can_msg=lambda name, bus, values: (name, bus, values.copy()))
   c.packer_pt = packer

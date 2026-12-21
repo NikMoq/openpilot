@@ -10,6 +10,7 @@ from opendbc.car.volkswagen.values import CanBus, CarControllerParams, Volkswage
 from opendbc.sunnypilot.car.volkswagen.icbm import IntelligentCruiseButtonManagementInterface
 from opendbc.sunnypilot.car.volkswagen.pq_button_model import BUTTON_ID, HOLD_FIRMWARE_VERSION, PQButtonModel, hold_ten_ms
 from opendbc.sunnypilot.car.volkswagen.pq_icbm_coordinator import PQICBMCoordinator, StockFeedback
+from opendbc.sunnypilot.car.volkswagen.pq_lead_frame import PQ_LEAD_FRAME_ADDR, PQLeadFrame
 
 VisualAlert = structs.CarControl.HUDControl.VisualAlert
 LongCtrlState = structs.CarControl.Actuators.LongControlState
@@ -48,7 +49,12 @@ class CarController(CarControllerBase, IntelligentCruiseButtonManagementInterfac
     self.icbm_command = None
     self.icbm_blocked_since = None
     self.icbm_recoveries = 0
+    self.lead_frame = None
     if CP.flags & VolkswagenFlags.PQ:
+      if CP.networkLocation == structs.CarParams.NetworkLocation.gateway:
+        # Lead target frame to the stock ACC radar on its side of the gateway cut (bus 2, where GRA_Neu reaches it).
+        # Needs the pq1000_lead Panda firmware: it allows this ID on bus 2 and stops forwarding the native one.
+        self.lead_frame = PQLeadFrame(PQ_LEAD_FRAME_ADDR, self.CAN.ext)
       # One button layout per drive, learned from this car's answers; it outlives coordinator recoveries.
       self.icbm_button_model = PQButtonModel(CP.carFingerprint)
       self.icbm_coordinator = self._new_icbm_coordinator()
@@ -275,6 +281,11 @@ class CarController(CarControllerBase, IntelligentCruiseButtonManagementInterfac
     new_actuators = actuators.as_builder()
     new_actuators.torque = self.apply_torque_last / self.CCP.STEER_MAX
     new_actuators.torqueOutputCan = self.apply_torque_last
+
+    # **** Lead target for the stock ACC radar (report only, no control) **** #
+
+    if self.lead_frame is not None:
+      can_sends.extend(self.lead_frame.update(self.frame, now_nanos, CC_SP, getattr(CS, "mlicht_2_bits", (0, 0))))
 
     self.gra_acc_counter_last = CS.gra_stock_values["COUNTER"]
     self.frame += 1

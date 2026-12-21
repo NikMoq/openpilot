@@ -92,3 +92,16 @@ Original hardware initialization, LEDs and physical transmitter drain are
 fixtures. Software equivalence, synthetic ACC models and CAN replay do not
 prove physical EPS recovery or ICBM operation. Recordings and generated binaries
 belong outside this source package. Physical validation remains separate.
+
+## Lead target frame (pq1000_lead, short Caddy with stock ACC)
+
+openpilot reports its lead to the stock ACC radar in a 4-byte frame under 0x631
+(mLicht_2, an ID the radar already receives; it reads two light bits from it,
+which openpilot copies from the native frame). `sign_release.py <..> 0x631`
+adds the `pq1000_lead` variant: the VW PQ stock TX table (4 entries, 0x9144) is
+copied after the image with a fifth entry {0x631, bus 2, 4 bytes, no relay
+check} and the stock config (0x8890) points at it; the module's `LDBK` marker
+gets 0x631, so `exact_icbm_forward` stops forwarding the native 0x631 from bus 0
+to bus 2. With the marker at 0 (all other variants) forwarding is unchanged.
+`lead_emulation.py <prototype-manifest.json> 0x631` checks both on the real
+safety and forwarding code.

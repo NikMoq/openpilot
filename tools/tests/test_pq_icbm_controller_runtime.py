@@ -53,6 +53,7 @@ def bound():
   controller.gra_acc_counter_last = None
   controller.icbm_blocked_since = None
   controller.icbm_recoveries = 0
+  controller.lead_frame = None
   controller.icbm_coordinator = pq.PQICBMCoordinator(
     transaction_timeout_s=1, feedback_max_age_s=.12, release_max_age_s=.12,
     settle_s=.08, echo_max_age_s=.5, native_bus=0, returned_bus=130)

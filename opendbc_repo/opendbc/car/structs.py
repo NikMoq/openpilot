@@ -160,6 +160,7 @@ class CarControlSP:
   leadOne: 'LeadData' = field(default_factory=lambda: LeadData())
   leadTwo: 'LeadData' = field(default_factory=lambda: LeadData())
   intelligentCruiseButtonManagement: 'IntelligentCruiseButtonManagement' = field(default_factory=lambda: IntelligentCruiseButtonManagement())
+  leadValid: bool = auto_field()
   # Runtime-only ICBM observations injected by card.py; not planner settings.
   icbm_input_timestamp_ns: int = 0
   icbm_input_valid: bool = False

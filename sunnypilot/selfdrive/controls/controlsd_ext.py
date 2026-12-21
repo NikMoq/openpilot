@@ -14,6 +14,8 @@ from openpilot.sunnypilot.selfdrive.controls.lib.blinker_pause_lateral import Bl
 
 
 class ControlsExt:
+  LEAD_MAX_AGE_FRAMES = 20
+
   def __init__(self, CP: structs.CarParams, params: Params):
     self.CP = CP
     self.params = params
@@ -66,6 +68,10 @@ class ControlsExt:
 
     CC_SP.leadOne = self.get_lead_data(sm['radarState'].leadOne)
     CC_SP.leadTwo = self.get_lead_data(sm['radarState'].leadTwo)
+    # PQ lead target frame: OP_ok only while radarState is valid and fresh (controlsd runs at 100 Hz:
+    # 20 of its frames = 200 ms; counted in frames so replays behave like the car).
+    CC_SP.leadValid = bool(sm.valid['radarState'] and sm.recv_frame['radarState'] > 0
+                           and sm.frame - sm.recv_frame['radarState'] <= self.LEAD_MAX_AGE_FRAMES)
 
     # MADS state
     CC_SP.mads = sm['selfdriveStateSP'].mads

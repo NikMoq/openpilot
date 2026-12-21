@@ -5,9 +5,12 @@ Two variants from one prototype:
   pq1000  - the same with the 10 Nm HCA pairing of the short Caddy: VW PQ limits object at 0x8B1C,
             max_torque 300->1000, max_rate_down 10->33, driver_torque_multiplier 3->10 (nothing else),
             exactly as EPS PQ35 tools/build_icbm_panda_m1000.py did for the shipped 0378b9a4 image.
+  pq1000_lead - only with a lead frame ID: pq1000 plus that ID (bus 2, 4 bytes) in the VW PQ stock TX list,
+            and the native frame with that ID not forwarded from bus 0 to bus 2,
+            for the lead target frame to the stock ACC radar (see lead_tx).
 Framing is panda crypto/sign.py with SETLEN: append b"VERS" + version 2, length word at offset 0,
 RSA PKCS#1 v1.5 over SHA-1 of payload[4:]. The key never leaves this process.
-Usage: python sign_release.py <prototype.unsigned.bin> <debug key> <debug.pub> <out dir>
+Usage: python sign_release.py <prototype.unsigned.bin> <debug key> <debug.pub> <out dir> [lead frame ID]
 """
 import hashlib
 import json
@@ -55,7 +58,52 @@ def pq1000(payload):
   return bytes(out)
 
 
-def main(raw_path, key_path, pub_path, out_dir):
+BASE = 0x08004000
+FLASH_END = 0x080191A0
+# VW PQ stock safety config (const): rx_checks, 6 rx checks, tx_msgs -> 0x0800D144, 4 tx entries.
+PQ_STOCK_CFG = 0x8890
+PQ_STOCK_CFG_BYTES = bytes.fromhex("d4250020 06000000 44d10008 04000000")
+# Its CanMsg table {addr, bus, len, check_relay}: HCA_1/0/5/relay, LDW_1/0/8/relay, GRA_Neu/0/4, GRA_Neu/2/4.
+PQ_STOCK_TX = 0x9144
+LEAD_BLOCK_MAGIC = 0x4B42444C   # "LDBK" in exact_icbm.c
+LEAD_LEN = 4                   # the radar copies exactly 4 bytes of 0x631
+PQ_STOCK_TX_BYTES = bytes.fromhex("d2000000 00000000 05000000 01000000 be050000 00000000 08000000 01000000 "
+                                  + "8a030000 00000000 04000000 00000000 8a030000 02000000 04000000 00000000")
+
+
+def lead_tx(raw, lead_id):
+  """Lead target frame to the radar: VW PQ stock safety lets it out on bus 2, and the native one is not forwarded.
+
+  The radar only accepts the frame under an ID it already receives (0x631 mLicht_2, 4 bytes), so:
+  - TX: the original 4-entry table cannot grow in place; a copy with a fifth entry {ID, bus 2, 4 bytes, no relay
+    check} goes after the image and the stock config points at it with length 5. No relay check on purpose: the
+    native frame shows up on bus 2 while the relay is closed, which must not count as a relay malfunction.
+  - Forwarding: the module's "LDBK" marker gets the ID, so exact_icbm_forward drops the native frame bus 0 -> 2.
+  Everything else, the long-control config included, is unchanged.
+  """
+  if not 0 < lead_id < 0x800 or lead_id in (0x0D2, 0x5BE, 0x38A, 0x368, 0x56A):
+    raise ValueError("lead frame ID must be an 11-bit ID that openpilot does not already send")
+  out = bytearray(raw)
+  assert out[PQ_STOCK_CFG:PQ_STOCK_CFG + 16] == PQ_STOCK_CFG_BYTES, "VW PQ stock config mismatch"
+  assert out[PQ_STOCK_TX:PQ_STOCK_TX + 64] == PQ_STOCK_TX_BYTES, "VW PQ stock TX table mismatch"
+  marker = struct.pack("<II", LEAD_BLOCK_MAGIC, 0)
+  at = out.find(marker)
+  assert at > 0 and at % 4 == 0 and out.find(marker, at + 1) == -1, "lead block marker"
+  struct.pack_into("<I", out, at + 4, lead_id)
+  out.extend(bytes(-len(out) % 4))
+  table = len(out)
+  out.extend(PQ_STOCK_TX_BYTES + struct.pack("<iiiI", lead_id, 2, LEAD_LEN, 0))
+  assert BASE + len(out) <= FLASH_END, "image budget"
+  struct.pack_into("<II", out, PQ_STOCK_CFG + 8, BASE + table, 5)
+  changed = [i for i in range(len(raw)) if out[i] != raw[i]]
+  allowed = set(range(PQ_STOCK_CFG + 8, PQ_STOCK_CFG + 16)) | set(range(at + 4, at + 8))
+  assert changed and set(changed) <= allowed, changed
+  return bytes(out)
+
+
+
+
+def main(raw_path, key_path, pub_path, out_dir, lead_id=None):
   raw = Path(raw_path).read_bytes()
   key, pub = RSA.import_key(Path(key_path).read_bytes()), RSA.import_key(Path(pub_path).read_bytes())
   assert sha(pub.export_key("DER")) == PUB_DER_SHA, "not the Panda debug public key"
@@ -63,7 +111,11 @@ def main(raw_path, key_path, pub_path, out_dir):
   out.mkdir(parents=True, exist_ok=True)
   manifest = {"raw_sha256": sha(raw), "raw_bytes": len(raw), "public_key_der_sha256": PUB_DER_SHA, "variants": {}}
   framed = frame(raw)
-  for name, payload in (("stock", framed), ("pq1000", pq1000(framed))):
+  variants = [("stock", framed), ("pq1000", pq1000(framed))]
+  if lead_id is not None:
+    variants.append(("pq1000_lead", pq1000(frame(lead_tx(raw, int(lead_id, 0))))))
+    manifest["lead_frame_id"] = hex(int(lead_id, 0))
+  for name, payload in variants:
     signature = pow(int.from_bytes(encode(payload), "big"), key.d, key.n).to_bytes(128, "big")
     signed = payload + signature
     assert verify(signed, pub)
@@ -80,4 +132,4 @@ def main(raw_path, key_path, pub_path, out_dir):
 
 
 if __name__ == "__main__":
-  main(*sys.argv[1:5])
+  main(*sys.argv[1:6])

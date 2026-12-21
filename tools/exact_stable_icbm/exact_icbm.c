@@ -132,7 +132,14 @@ static gra_send_status enqueue(void *unused,const CANPacket_t *p,uint8_t destina
   return WORD(ORIG_TX_BLOCKED)!=blocked?GRA_DENIED_NOT_QUEUED:GRA_QUEUE_FAILED;
 }
 
+/* Lead target frame (pq1000_lead variant only): openpilot sends its own frame with this ID to the radar on bus 2,
+ * so the native one from bus 0 must not be forwarded there. 0 = off. sign_release.py finds the "LDBK" marker and
+ * writes the ID; every other variant keeps 0 and forwards everything as before. */
+typedef struct {uint32_t magic,addr;} lead_block_t;
+static const volatile lead_block_t lead_block __attribute__((used,aligned(4),section(".rodata.lead_block")))={0x4B42444CU,0U};
+
 void exact_icbm_forward(CANPacket_t *p,uint8_t destination,bool skip) {
+  if(destination==2U && p->bus==0U && !p->extended && lead_block.addr!=0U && p->addr==lead_block.addr)return;
   /* Only this native forwarding call is intercepted. Other traffic passes
    * directly to the unchanged original entry without extension locking. */
   if(!skip || destination!=2U || p->bus!=0U || p->addr!=0x38AU) {original_send(p,destination,skip);return;}

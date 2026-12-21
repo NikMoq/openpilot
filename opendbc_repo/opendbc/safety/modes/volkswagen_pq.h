@@ -13,6 +13,7 @@
 #define MSG_MOTOR_5             0x480U   // RX from ECU, for ACC main switch state
 #define MSG_ACC_GRA_ANZEIGE     0x56AU   // TX by OP, ACC HUD
 #define MSG_LDW_1               0x5BEU   // TX by OP, Lane line recognition and text alerts
+#define MSG_MLICHT_2            0x631U   // TX by OP on bus 2: lead target frame for the stock ACC radar (replaces the native one)
 
 static uint32_t volkswagen_pq_get_checksum(const CANPacket_t *msg) {
   return (uint32_t)msg->data[(msg->addr == MSG_MOTOR_5) ? 7 : 0];
@@ -49,7 +50,8 @@ static uint32_t volkswagen_pq_compute_checksum(const CANPacket_t *msg) {
 static safety_config volkswagen_pq_init(uint16_t param) {
   // Transmit of GRA_Neu is allowed on bus 0 and 2 to keep compatibility with gateway and camera integration
   static const CanMsg VOLKSWAGEN_PQ_STOCK_TX_MSGS[] = {{MSG_HCA_1, 0, 5, .check_relay = true}, {MSG_LDW_1, 0, 8, .check_relay = true},
-                                                {MSG_GRA_NEU, 0, 4, .check_relay = false}, {MSG_GRA_NEU, 2, 4, .check_relay = false}};
+                                                {MSG_GRA_NEU, 0, 4, .check_relay = false}, {MSG_GRA_NEU, 2, 4, .check_relay = false},
+                                                {MSG_MLICHT_2, 2, 4, .check_relay = false}};
 
   static const CanMsg VOLKSWAGEN_PQ_LONG_TX_MSGS[] =  {{MSG_HCA_1, 0, 5, .check_relay = true}, {MSG_LDW_1, 0, 8, .check_relay = true},
                                                 {MSG_ACC_SYSTEM, 0, 8, .check_relay = true}, {MSG_ACC_GRA_ANZEIGE, 0, 8, .check_relay = true}};
@@ -218,7 +220,14 @@ static bool volkswagen_pq_tx_hook(const CANPacket_t *msg) {
   return tx;
 }
 
+// Stock ACC: the radar gets openpilot's lead target frame under mLicht_2, so the native one stays on bus 0.
+// No relay check for it: the native frame is seen on bus 2 while the relay is closed.
+static bool volkswagen_pq_fwd_hook(int bus_num, int addr) {
+  return !volkswagen_longitudinal && (bus_num == 0) && (addr == (int)MSG_MLICHT_2);
+}
+
 const safety_hooks volkswagen_pq_hooks = {
+  .fwd = volkswagen_pq_fwd_hook,
   .init = volkswagen_pq_init,
   .rx = volkswagen_pq_rx_hook,
   .tx = volkswagen_pq_tx_hook,

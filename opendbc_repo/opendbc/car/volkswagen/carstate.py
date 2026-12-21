@@ -232,6 +232,8 @@ class CarState(CarStateBase):
                                                                             pt_cp.vl["Gate_Komf_1"]["GK1_Blinker_re"])
     ret.buttonEvents = self.create_button_events(pt_cp, self.CCP.BUTTONS)
     self.gra_stock_values = pt_cp.vl["GRA_Neu"]
+    # Native mLicht_2 (0x631): the radar reads only these two bits; the lead target frame copies them (default 0).
+    self.mlicht_2_bits = (int(pt_cp.vl["mLicht_2"]["mLicht_2_B2_0"]), int(pt_cp.vl["mLicht_2"]["mLicht_2_B3_0"]))
 
     # Additional safety checks performed in CarInterface.
     ret.espDisabled = bool(pt_cp.vl["Bremse_1"]["BR1_ESPASR_passive"])
@@ -314,6 +316,7 @@ class CarState(CarStateBase):
   @staticmethod
   def get_can_parsers_pq(CP):
     return {
-      Bus.pt: CANParser(DBC[CP.carFingerprint][Bus.pt], [], CanBus(CP).pt),
+      # mLicht_2 (1 Hz) only feeds the two light bits of the lead target frame: never a reason for CAN invalid.
+      Bus.pt: CANParser(DBC[CP.carFingerprint][Bus.pt], [("mLicht_2", float("nan"))], CanBus(CP).pt),
       Bus.cam: CANParser(DBC[CP.carFingerprint][Bus.pt], [], CanBus(CP).cam),
     }
