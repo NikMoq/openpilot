@@ -129,15 +129,17 @@ std::optional<std::vector<uint8_t>> Panda::get_firmware_version() {
   return ((read_1 == 64) && (read_2 == 64)) ? std::make_optional(fw_sig_buf) : std::nullopt;
 }
 
-bool Panda::icbm_button_command(uint16_t request_id, uint8_t button) {
-  if (request_id == 0 || button < 1 || button > 4) return false;
-  return handle->control_write(0xa9, request_id, button, 50) >= 0;
+bool Panda::icbm_button_command(uint16_t request_id, uint8_t button, uint8_t hold_ten_ms) {
+  // hold_ten_ms: 0 = short press; else hold UP/DOWN that many 10 ms (firmware status version 2+), at most 1.5 s.
+  if (request_id == 0 || button < 1 || button > 4 || (hold_ten_ms != 0 && button > 2) || hold_ten_ms > 150) return false;
+  const uint16_t index = static_cast<uint16_t>(button | (static_cast<uint16_t>(hold_ten_ms) << 8));
+  return handle->control_write(0xa9, request_id, index, 50) >= 0;
 }
 
 std::optional<IcbmButtonStatus> Panda::icbm_button_status() {
   uint8_t raw[8] = {};
   const int n = handle->control_read(0xaa, 0, 0, raw, sizeof(raw), 50);
-  if (n != static_cast<int>(sizeof(raw)) || raw[0] != 1 || raw[1] > 7 || raw[2] > 4) return std::nullopt;
+  if (n != static_cast<int>(sizeof(raw)) || (raw[0] != 1 && raw[0] != 2) || raw[1] > 7 || raw[2] > 4) return std::nullopt;
   IcbmButtonStatus status{};
   status.version = raw[0];
   status.state = raw[1];

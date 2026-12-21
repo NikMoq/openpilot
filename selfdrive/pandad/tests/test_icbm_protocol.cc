@@ -45,6 +45,13 @@ int main() {
     assert(transport->request == 0xa9 && transport->param1 == 65535);
     assert(transport->param2 == button && transport->timeout == 50);
   }
+  // Held UP/DOWN: the hold time in 10 ms rides in the high byte of the index.
+  assert(panda.icbm_button_command(9, 1, 70) && transport->param2 == (1 | (70 << 8)));
+  assert(panda.icbm_button_command(9, 2, 150) && transport->param2 == (2 | (150 << 8)));
+  const int held_writes = transport->writes;
+  assert(!panda.icbm_button_command(9, 3, 70) && !panda.icbm_button_command(9, 4, 70));
+  assert(!panda.icbm_button_command(9, 1, 151));
+  assert(transport->writes == held_writes);
   transport->write_result = -7;
   assert(!panda.icbm_button_command(1, 1));
   auto status = panda.icbm_button_status();
@@ -56,6 +63,8 @@ int main() {
   }
   transport->reply_size = 8;
   transport->reply[0] = 2;
+  assert(panda.icbm_button_status()->version == 2);
+  transport->reply[0] = 3;
   assert(!panda.icbm_button_status());
   transport->reply[0] = 1;
   transport->reply[1] = 8;

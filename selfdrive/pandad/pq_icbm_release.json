@@ -1,19 +1,18 @@
 {
   "schema": 1,
-  "status": "ICBM_PQ1000_OFFLINE_SIGNED_PENDING_BENCH",
-  "panda_version": "original-stable-3b91794+ICBM-v1+PQ1000-stock-override",
-  "unsigned_sha256": "0523b0181b8f1b5be29fd688a7207ee8690ed2dd64973dcc747f942427e06695",
+  "status": "ICBM_V2_HOLD_OFFLINE_SIGNED_EMULATED_PENDING_VEHICLE",
+  "panda_version": "original-stable-3b91794+ICBM-v2-hold+PQ1000-stock-override",
+  "unsigned_sha256": "8666ff8bd0644d49c83cd78eb6071ac4b6d5195984491a4b07e42cae9b1ee768",
   "pairing_10nm": {
-    "base_signed_sha256": "9c86febc3db666c79f32a4af0cc15ed18bc5dfbed9ebd1d277f1cd972431a718",
-    "framed_payload_sha256": "3734b0b3340f8dad99dea5f71aba69cec87dad6fa8f7bc6d2e75230c2c6d4b52",
+    "framed_payload_sha256": "b6f00e11be23bc8da138aa1dc77f36f93cb710c866bb9212b3b6867308f0ed72",
     "changes": "VW PQ limits object: 0x8B1C max_torque 300->1000, 0x8B40 max_rate_down 10->33, 0x8B50 driver_torque_multiplier 3->10; nothing else; debug-key signature; unsigned_sha256 above is the ICBM base raw image",
-    "builder": "EPS PQ35 tools/build_icbm_panda_m1000.py"
+    "builder": "tools/exact_stable_icbm/sign_release.py (pq1000)"
   },
   "files": {
-    "panda/board/obj/panda.bin.signed": "0378b9a400ab276bab62e937c49d230911a173f14726d6b1cd84b5d5497e9f20",
-    "selfdrive/pandad/pandad": "4a7153f4c8046af32906c1a4d2846234baa70dc95d7b2d27f6b1a3180d6dd875"
+    "panda/board/obj/panda.bin.signed": "3e3cf51667a9bfbe7fbbfd8b09266acc19bd499156542cc9a6c1084eec7f9252",
+    "selfdrive/pandad/pandad": "77dbdb5ae24d79c3fd08498b4a0f43fb267c0ccdd534bb4fe8e6021489ca6656"
   },
-  "panda_signature_hex": "72180d74589f1e4353e61c06a20fab29585f7aaae552099fe19f3630558e96fdb536e060291568572bb836851db0dc8d2cd01c86983d64b4d9fb47de35eb8389c46cea0a7f72bafd4aede51bf5515baf74aa2d786162807f56b07ef9e6dcb2467d3d1875bacc16ed2dc1c6fdfe61db7355f38cb5b441e59eb91aae1d5448c746",
+  "panda_signature_hex": "18f2f18f0a2826387eac54b1c3642dd204764b344c2ccf19eda1cae90b60307f5cc3106daed67e9189493715d8f8f31d84f0603c8c1b679c51e42e228208db26279fdf6ecaf82db0717d86b3274655b8ca7c53fd49c09c8fbb8fd9333cc8d5a8dfecdf5b119a8db61d5c9da2c273504966009bd3100309ab5666e1337f76b5e0",
   "params_pyx_sha256": "d7911b4c65cd04971179c07bc1edf19b0b4206bf58c14c66fc7e02a885feb351",
   "exact_stable_base": {
     "commit": "3b9179406c4a43319af3383157fc83e1098cba4d",
@@ -22,8 +21,8 @@
     "preservation": "Original steering, MADS, safety, queues and ordinary USB retained; only ICBM hooks and required signed framing differ"
   },
   "extension": {
-    "module_bytes": 2508,
-    "state_bytes": 64,
+    "module_bytes": 2568,
+    "state_bytes": 68,
     "original_hook_changed_bytes": 14,
     "original_hook_span_bytes": 16
   },
@@ -32,6 +31,7 @@
     "can": 4,
     "can_health": 5
   },
-  "validation": "Exact-base recorded-CAN parity, synthetic ICBM and independent adversarial ARM checks passed; physical EPS/ACC acceptance and PQ46/mph remain unverified",
-  "observed_hardware": "comma3 dos/F4; extension placement supported by same-device prior live memory evidence"
+  "validation": "Rebuilt v1 sources reproduce 0523b018 and both shipped signed images byte for byte; v2 ARM emulation (hold_emulation.py) PASS: short 7 frames at 20/30 ms, holds 0.68-0.69 s, driver/brake abort, bad requests ignored; native pandad protocol and bridge harness PASS; physical ECU answer unverified",
+  "observed_hardware": "comma3 dos/F4; extension placement supported by same-device prior live memory evidence",
+  "icbm_protocol": "ICBM v2: A9 high index byte = UP/DOWN hold in 10 ms (<=1.5 s, by time); status version 2; short press 7 frames / 300 ms (was 200 ms: 30 ms GRA period timed every press out after 6)"
 }

@@ -17,7 +17,7 @@ def test_rows_match_header_columns():
   c = icbm_logd.command_row(1797501704.25, 6, SimpleNamespace(requestId=7, button=2, valid=True), True)
   assert s.count(",") == n and c.count(",") == n
   assert s.startswith("2026-") and ",status,1,1,1,3,2,0,7,12,99," in s
-  assert ",command," in c and c.rstrip().endswith(",7,2,1,1")
+  assert ",command," in c and c.rstrip().endswith(",7,2,1,1,0")
 
 
 def test_status_key_changes_on_state_and_reason():

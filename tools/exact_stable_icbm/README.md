@@ -40,11 +40,32 @@ The input is never modified. The output is explicitly unsigned and retains
 the old length word until separate authorized framing/signing. It is not an
 installable firmware. No signing key, device connection or upload is used.
 
-The tested module body is2508bytes with64bytes of state. The prototype body
-is60060bytes, SHA-256
-`0523b0181b8f1b5be29fd688a7207ee8690ed2dd64973dcc747f942427e06695`.
+ICBM v1 (module 2508 bytes, 64 bytes of state) gave prototype SHA-256
+`0523b0181b8f1b5be29fd688a7207ee8690ed2dd64973dcc747f942427e06695`
+(60060 bytes); GCC 9.2.1 from Ubuntu 20.04 (`gcc-arm-none-eabi`) reproduces it
+byte for byte, and `sign_release.py` reproduces both shipped signed images
+(9c86febc stock, 0378b9a4 PQ1000).
+
+ICBM v2 (21.12.2026): module 2568 bytes, 68 bytes of state, prototype 60120
+bytes, SHA-256 `8666ff8bd0644d49c83cd78eb6071ac4b6d5195984491a4b07e42cae9b1ee768`.
+- Status version 2. The A9 request keeps id in wValue and the button (1..4) in
+  the low byte of wIndex; the high byte is a hold time in 10 ms for UP/DOWN only
+  (0 = ordinary short press, at most 150 = 1.5 s). A held press lasts by time,
+  not frames: GRA periods differ (20 ms ACC stalk, 30 ms wheel buttons). It ends
+  with the ordinary release; driver, pedal and guard checks are unchanged.
+- The short press timeout is 300 ms (was 200 ms): at the 30 ms GRA period of
+  the Caddy Maxi the 7th frame came after 200 ms, so every press ended ABORTED.
 GCC input source/path differences may change ELF metadata; the module BIN
 and complete prototype body are the reproducibility targets.
+
+## Signing and emulation
+
+`sign_release.py <prototype.unsigned.bin> <debug key> <debug.pub> <out>` frames
+(SETLEN, VERS 2) and signs with the public Panda debug key, writing `stock`
+(Caddy Maxi) and `pq1000` (short Caddy: 10 Nm HCA limits) variants.
+`hold_emulation.py <prototype-manifest.json>` runs the built image in the ARM
+emulator below: short presses, held UP/DOWN at 20 and 30 ms, rejected requests,
+driver and brake aborts.
 
 ## Raw ARM testing API
 

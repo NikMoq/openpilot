@@ -21,7 +21,7 @@ public:
   bool fail_read = false;
   int writes = 0, reads = 0;
   uint16_t last_id = 0;
-  uint8_t last_button = 0;
+  uint16_t last_button = 0;
   void cleanup() override {}
   int control_write(uint8_t request, uint16_t id, uint16_t button, unsigned int timeout) override {
     assert(request == 0xa9 && timeout == 50);
@@ -29,7 +29,7 @@ public:
     last_id = id;
     last_button = button;
     reply[1] = 1;
-    reply[2] = button;
+    reply[2] = button & 255;
     reply[4] = id & 255;
     reply[5] = id >> 8;
     return 0;
@@ -67,7 +67,7 @@ int main() {
   BridgePanda panda2(std::move(comms2));
   std::vector<Panda *> one{&panda}, many{&panda, &panda2};
 
-  auto command = [&](uint16_t id, uint8_t button, bool valid, uint64_t timestamp, bool event_valid = true) {
+  auto command = [&](uint16_t id, uint8_t button, bool valid, uint64_t timestamp, bool event_valid = true, uint8_t hold = 0) {
     MessageBuilder message;
     auto event = message.initEvent();
     event.setLogMonoTime(timestamp);
@@ -76,6 +76,7 @@ int main() {
     out.setRequestId(id);
     out.setButton(button);
     out.setValid(valid);
+    out.setHoldTenMs(hold);
     assert(commands.send("customReserved10", message) >= 0);
     command_reader.update(1000);
     assert(command_reader.updated("customReserved10"));
@@ -145,5 +146,19 @@ int main() {
   process(one, true, true);
   assert(transport->writes == 2 && transport->last_id == 2 && transport->last_button == 4);
   assert(status().getStatusMonoTimeNs() > terminal_time);
+
+  // A held press reaches only firmware that reports status version 2; version 1 never sees it.
+  transport->reply[1] = 3;
+  command(3, 1, true, nanos_since_boot(), true, 70);
+  process(one, true, true);
+  assert(transport->writes == 2 && status().getVersion() == 1);
+  transport->reply[0] = 2;
+  command(3, 3, true, nanos_since_boot(), true, 70);  // SET cannot be held
+  process(one, true, true);
+  assert(transport->writes == 2);
+  command(3, 1, true, nanos_since_boot(), true, 70);
+  process(one, true, true);
+  assert(transport->writes == 3 && transport->last_id == 3 && transport->last_button == (1 | (70 << 8)));
+  assert(status().getVersion() == 2 && status().getButton() == 1);
   std::cout << "ICBM production native bridge: PASS (real msgq/Cereal, no hardware)\n";
 }

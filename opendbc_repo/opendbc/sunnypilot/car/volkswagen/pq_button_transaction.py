@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from enum import Enum
 import math
 
-from .pq_button_model import PQButtonModel
+from .pq_button_model import PQButtonModel, hold_s
 from .pq_button_selection import PQButton, _valid_display_speed
 
 
@@ -170,7 +170,7 @@ class PQButtonTransaction:
         return None
       self._sequence = 1 if self._sequence >= 0xffff else self._sequence + 1
       self.pending = Press(self._sequence, action, int(target), speed_unit, now,
-                           now + self.transaction_timeout_s, int(feedback.speed), feedback.observed_at)
+                           now + self.transaction_timeout_s + hold_s(action), int(feedback.speed), feedback.observed_at)
       self._feedback_at = feedback.observed_at
       self._feedback_speed = int(feedback.speed)
       self._stable_since = self._release_at = None

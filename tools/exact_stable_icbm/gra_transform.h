@@ -20,6 +20,7 @@ typedef struct {
   bool active, seen, release_required, pressed_outstanding;
   uint8_t last_counter, frames_left;
   uint32_t last_rx_us, started_us, timeout_us;
+  uint32_t hold_us; /* 0: frame-budget press; else press until this long after start */
   gra_direction direction;
   gra_reason reason;
 } gra_state;
@@ -31,6 +32,12 @@ typedef gra_send_status (*gra_enqueue)(void *context, const CANPacket_t *packet,
                                       uint8_t destination, bool skip_tx_hook);
 bool gra_request(gra_state *state, gra_direction direction, uint32_t now_us,
                  uint32_t timeout_us, uint8_t frame_budget);
+/* Held press: UP/DOWN only, 1..GRA_MAX_HOLD_US. The press lasts by time, not by
+ * frames, because GRA periods differ between cars (20 ms ACC stalk, 30 ms GRA
+ * wheel buttons). Ends with the ordinary release; a press that never reached
+ * the bus ends as GRA_TIMEOUT. */
+#define GRA_MAX_HOLD_US 1500000U
+bool gra_request_hold(gra_state *state, gra_direction direction, uint32_t now_us, uint32_t hold_us);
 bool gra_forward(gra_state *state, uint32_t now_us, const CANPacket_t *native,
                  int destination, gra_guards guards,
                  gra_enqueue enqueue, void *context);

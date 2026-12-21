@@ -17,6 +17,7 @@ package = ModuleType(PACKAGE)
 package.__path__ = [str(ROOT / 'opendbc_repo/opendbc/sunnypilot/car/volkswagen')]
 sys.modules[PACKAGE] = package
 pq = importlib.import_module(f'{PACKAGE}.pq_icbm_coordinator')
+model = importlib.import_module(f'{PACKAGE}.pq_button_model')
 BUTTON = NS(none=0, increase=1, decrease=2)
 
 
@@ -39,6 +40,8 @@ def bound():
   module = ast.fix_missing_locations(ast.Module(body=[ast.ClassDef(
     name='BoundController', bases=[], keywords=[], body=body, decorator_list=[])], type_ignores=[]))
   namespace = {'StockFeedback': pq.StockFeedback, 'PQICBMCoordinator': pq.PQICBMCoordinator,
+               'BUTTON_ID': model.BUTTON_ID, 'HOLD_FIRMWARE_VERSION': model.HOLD_FIRMWARE_VERSION,
+               'hold_ten_ms': model.hold_ten_ms,
                'carlog': NS(warning=lambda *a, **k: None),
                'structs': NS(IntelligentCruiseButtonManagement=NS(SendButtonState=BUTTON))}
   exec(compile(module, str(path), 'exec'), namespace)
@@ -83,7 +86,7 @@ def test_fresh_kph_emits_correlated_set_command(bound):
   bound.step()
   press = bound.controller.icbm_coordinator.transaction.pending
   assert press.button == 'SET'
-  assert bound.controller.icbm_command == (press.sequence, 3)
+  assert bound.controller.icbm_command == (press.sequence, 3, 0)
 
 
 @pytest.mark.parametrize('target', [0, 5, 15, 29])

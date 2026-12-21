@@ -303,6 +303,7 @@ class Car:
       control_sp.icbm_firmware_request_id = int(icbm_status.requestId)
       control_sp.icbm_firmware_tx_counter = int(icbm_status.txCounter)
       control_sp.icbm_firmware_status_mono_time_ns = int(icbm_status.statusMonoTimeNs)
+      control_sp.icbm_firmware_version = int(getattr(icbm_status, "version", 0))
       self.last_actuators_output, can_sends = self.CI.apply(CC, control_sp, now_nanos)
       self.pm.send('sendcan', can_list_to_can_capnp(can_sends, msgtype='sendcan', valid=CS.canValid))
 
@@ -321,6 +322,7 @@ class Car:
     if command is not None:
       command_msg.customReserved10.requestId = command[0]
       command_msg.customReserved10.button = command[1]
+      command_msg.customReserved10.holdTenMs = command[2] if len(command) > 2 else 0
       command_msg.customReserved10.valid = True
     self.pm.send('customReserved10', command_msg)
 

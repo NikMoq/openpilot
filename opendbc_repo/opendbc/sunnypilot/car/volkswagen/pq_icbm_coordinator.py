@@ -22,6 +22,7 @@ or driver reengagement; no manual UI reset is required or implemented here.
 import math
 
 from .pq_button_echo import EchoState, PQButtonEchoObserver
+from .pq_button_model import BUTTON_ID
 from .pq_button_selection import PQButton
 from .pq_button_transaction import NativeRelease, PQButtonTransaction, StockFeedback, TransactionState
 
@@ -149,7 +150,7 @@ class PQICBMCoordinator:
         # timestamp must not become a new release merely because it is polled.
         # Matching terminal lease proof permits abandoning owned observation;
         # NEW correlated native idle/TXOK evidence must then establish release.
-        expected_button = {"UP": 1, "DOWN": 2, "SET": 3, "RES": 4}[unresolved.button]
+        expected_button = BUTTON_ID[unresolved.button]
         if firmware_status.get("button") != expected_button:
           return False
         if self._terminal_clearance_id != unresolved.sequence:
@@ -224,7 +225,7 @@ class PQICBMCoordinator:
         if status_id != self._last_firmware_request_id or status_state in (1, 2, 5):
           self._block("firmware_request_ownership_mismatch", now)
           return None
-      expected_button_id = {"UP": 1, "DOWN": 2, "SET": 3, "RES": 4}[press.button]
+      expected_button_id = BUTTON_ID[press.button]
       if status_id == press.sequence and status_state in (1, 2, 3) and status_button != expected_button_id:
         self._block("firmware_button_mismatch", now)
         return None

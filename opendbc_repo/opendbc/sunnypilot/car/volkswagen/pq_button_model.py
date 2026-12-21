@@ -6,6 +6,12 @@ PQ cars do not all answer the stock GRA buttons alike (road logs 18.12.2026):
   current speed (not a step).
 One fixed layout either overshoots or never moves (the Maxi stayed at 120 behind a camera instead of 123).
 
+Held presses (UP_HOLD / DOWN_HOLD) are separate buttons on the same GRA bits, held HOLD_TEN_MS * 10 ms by
+the Panda (firmware status version 2+). The Maxi answers a held UP (road logs 21.12.2026) with +1 at ~0.09 s,
+then the next decade at ~0.57 s (100 -> 101 -> 110, 92 -> 93 -> 100), then +10 every ~0.48 s; a 0.7 s hold
+therefore lands on the decade after (current + 1). An ACC stalk has its own decade move and needs no hold:
+its held answer stays unknown and is never tried while a decade button exists.
+
 Each button has an effect: FINE (one km/h toward its direction), DECADE (to the next ten), NONE (no change),
 OTHER (any other answer: unusable for stepping) or UNKNOWN. A known car starts from its observed layout;
 an unknown one starts from the short-Caddy layout. Every completed or timed-out press updates the effect of
@@ -28,12 +34,38 @@ class Effect(Enum):
   OTHER = "other"
 
 
-UP_BUTTONS: tuple[PQButton, ...] = ("UP", "RES")
-DOWN_BUTTONS: tuple[PQButton, ...] = ("DOWN", "SET")
-DIRECTION = {"UP": 1, "RES": 1, "DOWN": -1, "SET": -1}
+SHORT_BUTTONS: tuple[PQButton, ...] = ("RES", "SET", "UP", "DOWN")
+HOLD_BUTTONS: tuple[PQButton, ...] = ("UP_HOLD", "DOWN_HOLD")
+UP_BUTTONS: tuple[PQButton, ...] = ("UP", "RES", "UP_HOLD")
+DOWN_BUTTONS: tuple[PQButton, ...] = ("DOWN", "SET", "DOWN_HOLD")
+DIRECTION = {"UP": 1, "RES": 1, "DOWN": -1, "SET": -1, "UP_HOLD": 1, "DOWN_HOLD": -1}
 
-ACC_DECADE = {"RES": Effect.FINE, "SET": Effect.FINE, "UP": Effect.DECADE, "DOWN": Effect.DECADE}
-GRA_FINE = {"UP": Effect.FINE, "DOWN": Effect.FINE, "RES": Effect.NONE, "SET": Effect.OTHER}
+# Panda A9 encoding: GRA button id (1=UP, 2=DOWN, 3=SET, 4=RES) and hold time in 10 ms (0 = short press).
+BUTTON_ID = {"UP": 1, "DOWN": 2, "SET": 3, "RES": 4, "UP_HOLD": 1, "DOWN_HOLD": 2}
+HOLD_TEN_MS = 70           # 0.7 s: past the Maxi decade jump (~0.57 s), well before the next one (~1.05 s)
+HOLD_FIRMWARE_VERSION = 2  # Panda ICBM status version that accepts held presses
+UNKNOWN_HOLD_MIN_GAP = 20  # an untried hold is pressed only this far from the target (km/h)
+
+
+def hold_ten_ms(button: str) -> int:
+  return HOLD_TEN_MS if button in HOLD_BUTTONS else 0
+
+
+def hold_s(button: str) -> float:
+  return hold_ten_ms(button) / 100.0
+
+
+def hold_landing(button: str, current: int) -> int:
+  """Where a DECADE hold lands: one step first, then the decade beyond that."""
+  if DIRECTION[button] > 0:
+    return ((current + 1) // 10 + 1) * 10
+  return ((current - 2) // 10) * 10
+
+
+ACC_DECADE = {"RES": Effect.FINE, "SET": Effect.FINE, "UP": Effect.DECADE, "DOWN": Effect.DECADE,
+              "UP_HOLD": Effect.UNKNOWN, "DOWN_HOLD": Effect.UNKNOWN}
+GRA_FINE = {"UP": Effect.FINE, "DOWN": Effect.FINE, "RES": Effect.NONE, "SET": Effect.OTHER,
+            "UP_HOLD": Effect.DECADE, "DOWN_HOLD": Effect.DECADE}
 KNOWN_LAYOUTS = {
   "VOLKSWAGEN_CADDY_MAXI_10_20_CNG": GRA_FINE,
 }
@@ -47,6 +79,8 @@ class PQButtonModel:
     self.effects: dict[str, Effect] = dict(KNOWN_LAYOUTS.get(fingerprint or "", DEFAULT_LAYOUT))
     self._no_change: dict[str, int] = {b: 0 for b in DIRECTION}
     self.verified: set[str] = set()   # buttons whose effect this car has shown (the rest is assumed)
+    # Set by the caller from the live Panda status: held presses exist only on firmware that knows them.
+    self.hold_supported = False
 
   # ------------------------------------------------------------- learning
   def observe(self, button: PQButton, baseline: int, result: int | None) -> None:
@@ -60,11 +94,13 @@ class PQButtonModel:
     self._reassume()
 
   def _reassume(self) -> None:
-    """Unverified buttons follow the known layout that fits every verified one (a car is one or the other)."""
-    if not self.verified:
+    """Unverified buttons follow the known layout that fits every verified short button (a car is one or the
+    other). Held answers do not pick the layout: each is learned on its own."""
+    verified_short = [b for b in SHORT_BUTTONS if b in self.verified]
+    if not verified_short:
       return
     for layout in LAYOUTS:
-      if all(layout[b] == self.effects[b] for b in self.verified):
+      if all(layout[b] == self.effects[b] for b in verified_short):
         for b in DIRECTION:
           if b not in self.verified:
             self.effects[b] = layout[b]
@@ -84,6 +120,13 @@ class PQButtonModel:
     sign = DIRECTION[button]
     if step * sign <= 0:
       self.effects[button] = Effect.OTHER                 # moved the wrong way (e.g. SET = current speed)
+    elif button in HOLD_BUTTONS:
+      if result == hold_landing(button, baseline):
+        self.effects[button] = Effect.DECADE
+      elif abs(step) == 1:
+        self.effects[button] = Effect.FINE                # the car ignores the hold: one step, like a tap
+      else:
+        self.effects[button] = Effect.OTHER               # repeats or lands elsewhere: never held again
     elif abs(step) == 1:
       # +1 landing on a decade fits both FINE and DECADE: keep a DECADE belief, learn FINE otherwise.
       if not (self.effects[button] == Effect.DECADE and result % 10 == 0):
@@ -94,6 +137,21 @@ class PQButtonModel:
       self.effects[button] = Effect.OTHER
 
   # ------------------------------------------------------------- selection
+  def _hold_fits(self, b, up, current, target) -> bool:
+    """A held press only where its landing (with a decade of margin while unproven) stays within the target."""
+    if not self.hold_supported:
+      return False
+    effect = self.effects[b]
+    if effect == Effect.DECADE:
+      landing = hold_landing(b, current)
+      margin = 0 if b in self.verified else 10
+      return landing + margin <= target if up else landing - margin >= target
+    if effect == Effect.UNKNOWN:
+      # Untried: only when this car knows no faster button this way and the target is far.
+      faster = any(self.effects[o] == Effect.DECADE for o in (UP_BUTTONS if up else DOWN_BUTTONS) if o != b)
+      return not faster and abs(target - current) >= UNKNOWN_HOLD_MIN_GAP
+    return False
+
   def select(self, target: int | float, current: int | float, speed_unit: str) -> PQButton | None:
     """The button that moves the setpoint toward target without passing it, or None."""
     if speed_unit != "kph" or not _valid_display_speed(target) or not _valid_display_speed(current):
@@ -105,17 +163,21 @@ class PQButtonModel:
     buttons = UP_BUTTONS if up else DOWN_BUTTONS
     # A decade jump when it lands on or before the target.
     for b in buttons:
-      if self.effects[b] == Effect.DECADE:
+      if b not in HOLD_BUTTONS and self.effects[b] == Effect.DECADE:
         if up and (current // 10 + 1) * 10 <= target:
           return b
         if not up and current % 10 == 0 and ((current - 1) // 10) * 10 >= target:
           return b
+    # A held press that lands on a decade within the target.
+    for b in buttons:
+      if b in HOLD_BUTTONS and self._hold_fits(b, up, current, target):
+        return b
     # One km/h at a time with a button known to do it.
     for b in buttons:
-      if self.effects[b] == Effect.FINE:
+      if b not in HOLD_BUTTONS and self.effects[b] == Effect.FINE:
         return b
     # Nothing known to step finely: try a button not yet ruled out (never a DECADE one that would overshoot).
     for b in buttons:
-      if self.effects[b] == Effect.UNKNOWN:
+      if b not in HOLD_BUTTONS and self.effects[b] == Effect.UNKNOWN:
         return b
     return None

@@ -82,7 +82,7 @@ public:
   std::optional<can_health_t> get_can_state(uint16_t can_number);
   void set_loopback(bool loopback);
   std::optional<std::vector<uint8_t>> get_firmware_version();
-  bool icbm_button_command(uint16_t request_id, uint8_t button);
+  bool icbm_button_command(uint16_t request_id, uint8_t button, uint8_t hold_ten_ms = 0);
   std::optional<IcbmButtonStatus> icbm_button_status();
   bool up_to_date();
   std::optional<std::string> get_serial();

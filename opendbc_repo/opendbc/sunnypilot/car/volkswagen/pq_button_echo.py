@@ -10,6 +10,8 @@ from dataclasses import dataclass
 from enum import Enum
 import math
 
+from .pq_button_model import hold_s
+
 
 class EchoState(str, Enum):
   DISARMED = "disarmed"
@@ -56,7 +58,8 @@ class PQButtonEchoObserver:
   DRIVER_MASK = (31 << 9) | (3 << 16) | (15 << 24)
   INVALID_NATIVE_MASK = (1 << 14) | (1 << 31)
   BUTTON_BITS = {"DOWN": 1 << 10, "UP": 1 << 11,
-                 "SET": 1 << 16, "RES": 1 << 17}
+                 "SET": 1 << 16, "RES": 1 << 17,
+                 "DOWN_HOLD": 1 << 10, "UP_HOLD": 1 << 11}  # held presses: same bits, longer
 
   def __init__(self, *, max_age: int | float, native_bus: int = 0,
                returned_bus: int = 130, history_size: int = 32):
@@ -67,6 +70,7 @@ class PQButtonEchoObserver:
         or isinstance(history_size, bool) or not isinstance(history_size, int) or history_size < 2):
       raise ValueError("invalid observer configuration")
     self.max_age = max_age
+    self._owned_age = max_age
     self.native_bus = native_bus
     self.returned_bus = returned_bus
     self.history_size = history_size
@@ -120,7 +124,7 @@ class PQButtonEchoObserver:
   def arm(self, expectedbutton, issuedtimestamp):
     """Begin observing one explicitly issued native GRA button intent."""
     if expectedbutton not in self.BUTTON_BITS or not self._finite_number(issuedtimestamp) or issuedtimestamp < 0:
-      raise ValueError("expectedbutton must be UP/DOWN/SET/RES and issuedtimestamp finite/nonnegative")
+      raise ValueError("expectedbutton must be UP/DOWN/SET/RES(_HOLD) and issuedtimestamp finite/nonnegative")
     if self.state == EchoState.INVALID:
       raise RuntimeError("invalid ownership requires explicit disarm before rearming")
     if self.state not in (EchoState.DISARMED, EchoState.RELEASED):
@@ -130,6 +134,8 @@ class PQButtonEchoObserver:
     self.state = EchoState.WAIT_NATIVE_IDLE
     self.expected_button = expectedbutton
     self.issued_timestamp = issuedtimestamp
+    # A held press keeps its button on the bus for the hold time: its echoes stay owned that much longer.
+    self._owned_age = self.max_age + hold_s(expectedbutton)
     self.reason = None
     self._last_timestamp = None
     self._last_native_counter = None
@@ -189,7 +195,7 @@ class PQButtonEchoObserver:
       return self.snapshot()
     self._last_timestamp = timestamp
     if (self.state not in (EchoState.DISARMED, EchoState.RELEASED)
-        and timestamp - self.issued_timestamp > self.max_age):
+        and timestamp - self.issued_timestamp > self._owned_age):
       self._invalidate("stale_record", timestamp, src)
       return self.snapshot()
     data = self._payload_bytes(payload)

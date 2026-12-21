@@ -505,6 +505,7 @@ struct CustomReserved10 @0xcb9fd56c7057593a {
   requestId @0 :UInt16;
   button @1 :UInt8;
   valid @2 :Bool;
+  holdTenMs @3 :UInt8;  # 0 = ordinary short press; else hold UP/DOWN this many 10 ms (status version 2+)
 }
 
 struct CustomReserved11 @0xc2243c65e0340384 {
@@ -519,6 +520,7 @@ struct CustomReserved11 @0xc2243c65e0340384 {
   requestId @6 :UInt16;
   txCounter @7 :UInt16;
   statusMonoTimeNs @8 :UInt64;  # First pandad observation of this status transition.
+  version @9 :UInt8;  # Panda ICBM status version; 2+ accepts held UP/DOWN presses
 }
 
 struct CustomReserved12 @0x9ccdc8676701b412 {
