@@ -18,7 +18,7 @@ import math
 from typing import Literal
 
 
-PQButton = Literal["RES", "SET", "UP", "DOWN"]
+PQButton = Literal["RES", "SET", "UP", "DOWN", "UP_HOLD", "DOWN_HOLD"]  # *_HOLD: held press (pq_button_model)
 
 
 def _valid_display_speed(value: int | float) -> bool:

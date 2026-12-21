@@ -17,18 +17,18 @@ LOG_DIR = Path(os.environ.get("ICBM_LOG_DIR", "/data/diag/icbm_log"))
 MAX_DIR_BYTES = 64 * 1024 * 1024
 HEARTBEAT_S = 1.0
 HEADER = ("wall_iso,mono_ns,kind,signatureMatched,protocolValid,pandaCount,state,button,reason," +
-          "requestId,txCounter,statusMonoTimeNs,cmd_requestId,cmd_button,cmd_valid,msg_valid\n")
+          "requestId,txCounter,statusMonoTimeNs,cmd_requestId,cmd_button,cmd_valid,msg_valid,cmd_holdTenMs\n")
 
 
 def status_row(wall: float, mono: int, s, valid: bool) -> str:
   return (f"{time.strftime('%Y-%m-%dT%H:%M:%S', time.gmtime(wall))}.{int(wall % 1 * 1000):03d}Z,{mono},status," +
           f"{int(s.signatureMatched)},{int(s.protocolValid)},{s.pandaCount},{s.state},{s.button},{s.reason}," +
-          f"{s.requestId},{s.txCounter},{s.statusMonoTimeNs},,,,{int(valid)}\n")
+          f"{s.requestId},{s.txCounter},{s.statusMonoTimeNs},,,,{int(valid)},\n")
 
 
 def command_row(wall: float, mono: int, c, valid: bool) -> str:
   return (f"{time.strftime('%Y-%m-%dT%H:%M:%S', time.gmtime(wall))}.{int(wall % 1 * 1000):03d}Z,{mono},command," +
-          f",,,,,,,,,{c.requestId},{c.button},{int(c.valid)},{int(valid)}\n")
+          f",,,,,,,,,{c.requestId},{c.button},{int(c.valid)},{int(valid)},{getattr(c, 'holdTenMs', 0)}\n")
 
 
 def status_key(s, valid: bool) -> tuple:
@@ -36,7 +36,7 @@ def status_key(s, valid: bool) -> tuple:
 
 
 def command_key(c, valid: bool) -> tuple:
-  return (c.requestId, c.button, c.valid, valid)
+  return (c.requestId, c.button, getattr(c, "holdTenMs", 0), c.valid, valid)
 
 
 def trim_dir(path: Path, max_bytes: int = MAX_DIR_BYTES) -> None:

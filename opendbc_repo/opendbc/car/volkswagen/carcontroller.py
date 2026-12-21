@@ -8,7 +8,7 @@ from opendbc.car.interfaces import CarControllerBase
 from opendbc.car.volkswagen import mqbcan, pqcan
 from opendbc.car.volkswagen.values import CanBus, CarControllerParams, VolkswagenFlags
 from opendbc.sunnypilot.car.volkswagen.icbm import IntelligentCruiseButtonManagementInterface
-from opendbc.sunnypilot.car.volkswagen.pq_button_model import PQButtonModel
+from opendbc.sunnypilot.car.volkswagen.pq_button_model import BUTTON_ID, HOLD_FIRMWARE_VERSION, PQButtonModel, hold_ten_ms
 from opendbc.sunnypilot.car.volkswagen.pq_icbm_coordinator import PQICBMCoordinator, StockFeedback
 
 VisualAlert = structs.CarControl.HUDControl.VisualAlert
@@ -212,6 +212,9 @@ class CarController(CarControllerBase, IntelligentCruiseButtonManagementInterfac
       }
       paired_firmware = (firmware_status_valid and firmware_signature_matched
                          and firmware_protocol_valid and firmware_panda_count == 1)
+      # Held presses only where the live Panda says its firmware knows them (status version 2+).
+      self.icbm_coordinator.transaction.model.hold_supported = (
+        paired_firmware and getattr(CC_SP, "icbm_firmware_version", 0) >= HOLD_FIRMWARE_VERSION)
       input_timestamp_ns = getattr(CC_SP, "icbm_input_timestamp_ns", 0)
       input_valid = getattr(CC_SP, "icbm_input_valid", False) is True
       now_s = now_nanos * 1e-9
@@ -267,8 +270,7 @@ class CarController(CarControllerBase, IntelligentCruiseButtonManagementInterfac
         status_owns_request = (firmware_status_valid and firmware_signature_matched and firmware_protocol_valid
                                and firmware_request_id == pending.sequence and firmware_state in (1, 2, 3, 4, 5, 6, 7))
         if not status_owns_request:
-          button_id = {"UP": 1, "DOWN": 2, "SET": 3, "RES": 4}[pending.button]
-          self.icbm_command = (pending.sequence, button_id)
+          self.icbm_command = (pending.sequence, BUTTON_ID[pending.button], hold_ten_ms(pending.button))
 
     new_actuators = actuators.as_builder()
     new_actuators.torque = self.apply_torque_last / self.CCP.STEER_MAX

@@ -481,6 +481,7 @@ void publish_icbm_status(PubMaster *pm, bool signature_matched, size_t panda_cou
     out.setRequestId(status->request_id);
     out.setTxCounter(status->tx_counter);
     out.setStatusMonoTimeNs(status_mono_time_ns);
+    out.setVersion(status->version);
   }
   pm->send("customReserved11", msg);
 }
@@ -503,10 +504,14 @@ void process_icbm_command(std::vector<Panda *> &pandas, SubMaster *sm, PubMaster
     const bool command_fresh = command_time > 0 && now >= command_time && now - command_time <= 300'000'000ULL;
     const uint16_t request_id = command.getRequestId();
     const uint8_t button = command.getButton();
-    if (is_onroad && command_fresh && command_event.getValid() && command.getValid() && request_id != 0 && button >= 1 && button <= 4 && status) {
+    const uint8_t hold_ten_ms = command.getHoldTenMs();
+    // A held press needs firmware that knows it (status version 2+); version 1 would read it as a bad button.
+    const bool hold_ok = hold_ten_ms == 0 || (status && status->version >= 2 && button <= 2 && hold_ten_ms <= 150);
+    if (is_onroad && command_fresh && command_event.getValid() && command.getValid() && request_id != 0 && button >= 1 && button <= 4
+        && hold_ok && status) {
       const bool terminal = status->state == 0 || status->state == 3 || status->state == 4 || status->state == 6 || status->state == 7;
       if (terminal && status->request_id != request_id) {
-        panda->icbm_button_command(request_id, button);
+        panda->icbm_button_command(request_id, button, hold_ten_ms);
         status = panda->icbm_button_status();
       }
     }

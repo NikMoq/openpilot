@@ -1,13 +1,13 @@
 {
   "schema": 1,
-  "status": "TESTED_EXACT_STABLE_ICBM_PENDING_VEHICLE_RETEST",
-  "panda_version": "original-stable-3b91794+ICBM-v1",
-  "unsigned_sha256": "0523b0181b8f1b5be29fd688a7207ee8690ed2dd64973dcc747f942427e06695",
+  "status": "ICBM_V2_HOLD_OFFLINE_SIGNED_EMULATED_PENDING_VEHICLE",
+  "panda_version": "original-stable-3b91794+ICBM-v2-hold",
+  "unsigned_sha256": "8666ff8bd0644d49c83cd78eb6071ac4b6d5195984491a4b07e42cae9b1ee768",
   "files": {
-    "panda/board/obj/panda.bin.signed": "9c86febc3db666c79f32a4af0cc15ed18bc5dfbed9ebd1d277f1cd972431a718",
-    "selfdrive/pandad/pandad": "4a7153f4c8046af32906c1a4d2846234baa70dc95d7b2d27f6b1a3180d6dd875"
+    "panda/board/obj/panda.bin.signed": "96e6dbb49ea1d12c5dcbfde2a3905a6b5c16cd82746cc3b04d437ed6a45f49a3",
+    "selfdrive/pandad/pandad": "77dbdb5ae24d79c3fd08498b4a0f43fb267c0ccdd534bb4fe8e6021489ca6656"
   },
-  "panda_signature_hex": "2cb68418a5128d21cb96a03031f381e51f17045496ea26136242fdff395e3cb97ff939b69b9e963ef03d48e65fb8c5a59fea59313664ddea89eccdc95bdbc770e0963b4813a34d03b3d5a47f737fe3f1096723896bc11706fda952e0174aa576ce004c3539577265d4b4d9c39e12258c34c9103366494a95fd4e97786c684aeb",
+  "panda_signature_hex": "4025817f78963895bb8365f5289bc53e5d41eeed19564c08475f5a7d8361efc7da029229384fd7c5695fdbf9c1b7ea7b4630ed363300b3e86a7f6f81e4bf2aa81b4c7f4a251f440fc572ab3732925405cfc1a09e7bb72f840f27053c52bfa8e9fdc5e24f7fc302f75d5db6e7aa9649ddc790bb570424c872650e83bde2c55456",
   "params_pyx_sha256": "d7911b4c65cd04971179c07bc1edf19b0b4206bf58c14c66fc7e02a885feb351",
   "exact_stable_base": {
     "commit": "3b9179406c4a43319af3383157fc83e1098cba4d",
@@ -16,8 +16,8 @@
     "preservation": "Original steering, MADS, safety, queues and ordinary USB retained; only ICBM hooks and required signed framing differ"
   },
   "extension": {
-    "module_bytes": 2508,
-    "state_bytes": 64,
+    "module_bytes": 2568,
+    "state_bytes": 68,
     "original_hook_changed_bytes": 14,
     "original_hook_span_bytes": 16
   },
@@ -26,6 +26,7 @@
     "can": 4,
     "can_health": 5
   },
-  "validation": "Exact-base recorded-CAN parity, synthetic ICBM and independent adversarial ARM checks passed; physical EPS/ACC acceptance and PQ46/mph remain unverified",
-  "observed_hardware": "comma3 dos/F4; extension placement supported by same-device prior live memory evidence"
+  "validation": "Rebuilt v1 sources reproduce 0523b018 and both shipped signed images byte for byte; v2 ARM emulation (hold_emulation.py) PASS: short 7 frames at 20/30 ms, holds 0.68-0.69 s, driver/brake abort, bad requests ignored; native pandad protocol and bridge harness PASS; physical ECU answer unverified",
+  "observed_hardware": "comma3 dos/F4; extension placement supported by same-device prior live memory evidence",
+  "icbm_protocol": "ICBM v2: A9 high index byte = UP/DOWN hold in 10 ms (<=1.5 s, by time); status version 2; short press 7 frames / 300 ms (was 200 ms: 30 ms GRA period timed every press out after 6)"
 }

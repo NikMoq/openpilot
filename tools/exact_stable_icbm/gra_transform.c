@@ -6,9 +6,12 @@
 #define GRA_ADDR 0x38AU
 #define EDIT_MASK ((1U<<10)|(1U<<11)|(1U<<16)|(1U<<17))
 #define DRIVER_MASK ((1U<<9)|(1U<<10)|(1U<<11)|(1U<<12)|(1U<<13)|(1U<<16)|(1U<<17)|(15U<<24))
-/* Fixture limits; no ECU timing specification is claimed. */
-#define MAX_TIMEOUT_US 200000U
+/* Fixture limits; no ECU timing specification is claimed. 7 short-press frames need up to 210 ms at
+ * the 30 ms GRA period of wheel-button cars (Caddy Maxi): 200 ms timed every Maxi press out after 6. */
+#define MAX_TIMEOUT_US 300000U
 #define MAX_RX_GAP_US 60000U
+/* A held press gets this much beyond its hold time before it counts as stuck. */
+#define HOLD_MARGIN_US 200000U
 
 static uint32_t payload(const CANPacket_t *p) {
   return (uint32_t)p->data[0] | ((uint32_t)p->data[1]<<8) |
@@ -54,7 +57,15 @@ bool gra_request(gra_state *s, gra_direction direction, uint32_t now,
   if (button_mask(direction)==0U || !timeout || timeout>MAX_TIMEOUT_US ||
       !frames || frames>32 || s->active || s->release_required) return false;
   s->active=true; s->direction=direction; s->started_us=now;
-  s->timeout_us=timeout; s->frames_left=frames;
+  s->timeout_us=timeout; s->frames_left=frames; s->hold_us=0U;
+  return true;
+}
+bool gra_request_hold(gra_state *s, gra_direction direction, uint32_t now,
+                      uint32_t hold_us) {
+  if ((direction!=GRA_UP && direction!=GRA_DOWN) || !hold_us || hold_us>GRA_MAX_HOLD_US ||
+      s->active || s->release_required) return false;
+  s->active=true; s->direction=direction; s->started_us=now;
+  s->timeout_us=hold_us+HOLD_MARGIN_US; s->frames_left=255U; s->hold_us=hold_us;
   return true;
 }
 bool gra_forward(gra_state *s, uint32_t now, const CANPacket_t *native,
@@ -80,6 +91,12 @@ bool gra_forward(gra_state *s, uint32_t now, const CANPacket_t *native,
   if (s->release_required) { s->reason=GRA_RELEASE; goto stock; }
   if (!s->active) goto stock;
   if (now-s->started_us>=s->timeout_us) { stop(s,GRA_TIMEOUT); goto stock; }
+  if (s->hold_us && now-s->started_us>=s->hold_us) {
+    /* Hold time reached: this native frame goes out unchanged as the release. */
+    if (!s->pressed_outstanding) { stop(s,GRA_TIMEOUT); goto stock; }
+    s->active=false; s->release_required=true; s->reason=GRA_RELEASE;
+    goto stock;
+  }
   CANPacket_t changed;
   memcpy(&changed,native,sizeof(changed));
   changed.bus=destination; /* TX whitelist must see destination, not native bus0. */

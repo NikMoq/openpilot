@@ -109,7 +109,8 @@ static void refresh(uint32_t now) {
 
 void exact_icbm_init(void) {
   ext_memset(&extension,0,sizeof(extension));
-  extension.status.version=1U;extension.initialized=true;
+  /* Status version 2: the A9 high index byte is an UP/DOWN hold time in 10 ms. */
+  extension.status.version=2U;extension.initialized=true;
 }
 
 static uint32_t raw_payload(const CANPacket_t *p) {
@@ -193,8 +194,9 @@ uint32_t exact_icbm_control(const uint8_t *request,uint8_t *response) {
   }
   if(request[0]==0xA9U) {
     uint16_t id=(uint16_t)request[1]|((uint16_t)request[2]<<8);
-    uint16_t button=(uint16_t)request[3]|((uint16_t)request[4]<<8);
-    if(id && button>=1U && button<=4U && id!=extension.status.request_id &&
+    uint16_t button=request[3];
+    uint32_t hold_us=(uint32_t)request[4]*10000U; /* 0: ordinary short press */
+    if(id && button>=1U && button<=4U && (hold_us==0U || button<=2U) && hold_us<=GRA_MAX_HOLD_US && id!=extension.status.request_id &&
        extension.status.state!=ACCEPTED && extension.status.state!=WAIT_RELEASE && extension.status.state!=ABORTED_PENDING_RELEASE) {
       uint16_t expected=extension.status.request_id==UINT16_MAX?1U:(uint16_t)(extension.status.request_id+1U);
       extension.status.request_id=id;extension.status.button=(uint8_t)button;extension.status.reason=0U;
@@ -202,7 +204,8 @@ uint32_t exact_icbm_control(const uint8_t *request,uint8_t *response) {
         original_native_status_valid(now,extension.native_counter) &&
         !(extension.native_raw&((31U<<9)|(3U<<16)|(15U<<24)|(1U<<14)|(1U<<31))) &&
         (extension.native_raw&(1U<<8)) && (button<3U||BYTE(ORIG_MOVING));
-      if(eligible && gra_request(&extension.core,(gra_direction)button,now,200000U,7U))extension.status.state=ACCEPTED;
+      if(eligible && (hold_us?gra_request_hold(&extension.core,(gra_direction)button,now,hold_us):
+                              gra_request(&extension.core,(gra_direction)button,now,300000U,7U)))extension.status.state=ACCEPTED;
       else {extension.status.state=REJECTED;extension.status.reason=id!=expected?1U:2U;}
     }
   }

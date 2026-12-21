@@ -173,6 +173,7 @@ class CarControlSP:
   icbm_firmware_request_id: int = 0
   icbm_firmware_tx_counter: int = 0
   icbm_firmware_status_mono_time_ns: int = 0
+  icbm_firmware_version: int = 0  # Panda ICBM status version (2+: held presses)
 
   @auto_dataclass
   class Param:
