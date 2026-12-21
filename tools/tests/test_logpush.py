@@ -247,3 +247,60 @@ def test_while_driving_logs_go_up_and_video_waits_for_the_parking(tmp_path, monk
   logpushd.push_pass(_Params(), lambda b, r, p: sent.append(r) or "ok")     # parked: the video follows
   assert "00000010--8ef75fc22e--1/fcamera.hevc" in sent and "00000010--8ef75fc22e--1/qcamera.ts" in sent
   assert 7.5 < logpushd.MAX_LOAD1 <= 12
+
+
+def _srv_seg(base, car, name, files, mtime):
+  d = base / car / name
+  d.mkdir(parents=True)
+  for f in files:
+    (d / f).write_bytes(b"x" * 10)
+  os.utime(d, (mtime, mtime))
+  return d
+
+
+def test_server_deletes_oldest_segments_of_any_car_whole(tmp_path):
+  old = _srv_seg(tmp_path, "caddy4maxi", "00000001--aaaaaaaaaa--0", ["rlog.zst", "qlog.zst", "fcamera.hevc"], 1000)
+  mid = _srv_seg(tmp_path, "device", "00000002--bbbbbbbbbb--0", ["rlog.zst", "qlog.zst"], 2000)
+  new = _srv_seg(tmp_path, "device", "00000003--cccccccccc--0", ["rlog.zst", "qlog.zst"], 3000)
+  (tmp_path / "device" / "icbm_log").mkdir()
+  (tmp_path / "device" / "icbm_log" / "icbm_20261221_10.csv").write_bytes(b"x")
+
+  def free(_):  # 8 files: enough space once the oldest segment (3 files) is gone
+    return 10 if sum(1 for p in tmp_path.rglob("*") if p.is_file()) <= 5 else 0
+
+  assert receiver.prune(str(tmp_path), 5, free=free) == 3
+  assert not old.exists()
+  assert (mid / "rlog.zst").exists() and (mid / "qlog.zst").exists() and (new / "rlog.zst").exists()
+  assert (tmp_path / "device" / "icbm_log" / "icbm_20261221_10.csv").exists()
+
+
+def test_server_spares_the_segment_being_received(tmp_path):
+  old = _srv_seg(tmp_path, "device", "00000001--aaaaaaaaaa--0", ["rlog.zst", "qlog.zst"], 1000)
+  cur = _srv_seg(tmp_path, "device", "00000002--bbbbbbbbbb--0", ["rlog.zst"], 500)
+  assert receiver.prune(str(tmp_path), 5, keep=str(cur), free=lambda _: 0) == 2
+  assert not old.exists()
+  assert (cur / "rlog.zst").exists()
+
+
+def test_server_with_enough_space_deletes_nothing(tmp_path):
+  seg = _srv_seg(tmp_path, "device", "00000001--aaaaaaaaaa--0", ["rlog.zst"], 1000)
+  assert receiver.prune(str(tmp_path), 5, free=lambda _: 10) == 0
+  assert (seg / "rlog.zst").exists()
+
+
+def test_receiver_frees_space_instead_of_refusing(tmp_path, monkeypatch):
+  old = _srv_seg(tmp_path, "caddy4maxi", "00000001--aaaaaaaaaa--0", ["rlog.zst"], 1000)
+  state = {"free": 0}
+  monkeypatch.setattr(receiver, "KEEP_FREE", 100)
+  monkeypatch.setattr(receiver.shutil, "disk_usage", lambda p: type("U", (), {"free": state["free"]})())
+  real_unlink = os.unlink
+
+  def unlink(p):
+    real_unlink(p)
+    state["free"] = 10 ** 9
+  monkeypatch.setattr(receiver.os, "unlink", unlink)
+  data = b"hello"
+  cmd = f"put 00000009--dddddddddd--0/qlog.zst {len(data)} {hashlib.sha256(data).hexdigest()}"
+  assert receiver.receive(cmd, io.BytesIO(data), str(tmp_path / "device")) == "OK"
+  assert not (old / "rlog.zst").exists()
+  assert (tmp_path / "device" / "00000009--dddddddddd--0" / "qlog.zst").read_bytes() == data
