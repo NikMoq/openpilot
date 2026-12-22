@@ -239,6 +239,8 @@ class CarState(CarStateBase):
                                                                             pt_cp.vl["Gate_Komf_1"]["GK1_Blinker_re"])
     ret.buttonEvents = self.create_button_events(pt_cp, self.CCP.BUTTONS)
     self.gra_stock_values = pt_cp.vl["GRA_Neu"]
+    # The radar keeps measuring the gap to the car ahead in standby (15 steps, 0 without a target)
+    ret_sp.radarGapStep = int(ext_cp.vl["ACC_GRA_Anzeige"]["ACA_gemZeitl"])
     # Native mLicht_2 (0x631): the radar reads only these two bits; the lead target frame copies them (default 0).
     self.mlicht_2_bits = (int(pt_cp.vl["mLicht_2"]["mLicht_2_B2_0"]), int(pt_cp.vl["mLicht_2"]["mLicht_2_B3_0"]))
 

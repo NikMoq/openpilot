@@ -131,3 +131,13 @@ def test_following_distance_as_in_openpilot_1_0():
   names = NS(relaxed=2, standard=1, aggressive=0)
   follow = load("selfdrive/controls/lib/longitudinal_mpc_lib/long_mpc.py", "get_T_FOLLOW", {"log": NS(LongitudinalPersonality=names)})
   assert [follow(p) for p in (0, 1, 2)] == [1.25, 1.45, 1.45]
+
+
+@pytest.mark.parametrize("step", [0, 2, 5, 15])
+def test_radar_gap_step_is_read_in_standby(step):
+  car = Car()
+  frame = car.packer.make_can_msg("ACC_GRA_Anzeige", 2, {"ACA_StaACC": 2, "ACA_gemZeitl": step})
+  for _ in range(2):
+    car.t += 10_000_000
+    _, CS_SP = car.CI.update([(car.t, [(frame[0], bytes(frame[1]), frame[2])])])
+  assert CS_SP.radarGapStep == step

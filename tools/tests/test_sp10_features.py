@@ -254,7 +254,7 @@ class SM(dict):
     return True
 
 
-def run_planner(monkeypatch, *, op_long, model_accel=0.0, model_stop=False, v_cruise=100.):
+def run_planner(monkeypatch, *, op_long, model_accel=0.0, model_stop=False, v_cruise=100., extra=None, frames=100):
   name = 'openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.c_generated_code.acados_ocp_solver_pyx'
   parent = types.ModuleType(name.rsplit('.', 1)[0])
   parent.__path__ = []
@@ -277,7 +277,11 @@ def run_planner(monkeypatch, *, op_long, model_accel=0.0, model_stop=False, v_cr
   sm = SM(carState=car.CarState.new_message(vEgo=20., vCruise=v_cruise), selfdriveState=log.SelfdriveState.new_message(enabled=True),
           controlsState=log.ControlsState.new_message(longControlState='pid'), radarState=log.RadarState.new_message(),
           modelV2=model, liveParameters=log.LiveParametersData.new_message())
-  for _ in range(100):
+  sm.update(extra or {})
+  if extra:
+    from openpilot.sunnypilot.selfdrive.controls.lib.gap_closer import GapCloser
+    planner.openpilot_longitudinal, planner.gap_closer, planner.source = True, GapCloser(), None
+  for _ in range(frames):
     planner.update(sm)
   sent = {}
   planner.publish(sm, NS(send=lambda service, msg: sent.update({service: msg})))
@@ -290,6 +294,20 @@ def test_planner_runs_and_lets_the_model_brake(monkeypatch):
   slower_cruise = run_planner(monkeypatch, op_long=True, model_accel=1.0, v_cruise=60.)
   assert slower_cruise.aTarget < 0 and slower_cruise.longitudinalPlanSource == 'cruise'
   assert not slower_cruise.fcw and not slower_cruise.hasLead and slower_cruise.allowThrottle
+
+
+def test_planner_pulls_up_to_a_stopped_car(monkeypatch):
+  plans = []
+  for step in (2, 4):
+    lead = dict(status=True, dRel=4.2, vLead=0.0, modelProb=0.99)
+    plans.append(run_planner(monkeypatch, op_long=True, model_accel=-0.1, model_stop=True, extra=dict(
+      carState=car.CarState.new_message(vEgo=0., standstill=True, vCruise=40.),
+      radarState=log.RadarState.new_message(leadOne=lead),
+      carControl=car.CarControl.new_message(longActive=True),
+      carStateSP=custom.CarStateSP.new_message(radarGapStep=step)), frames=60))
+  near, far = plans
+  assert near.shouldStop and near.aTarget <= 0.
+  assert not far.shouldStop and far.aTarget > 0.3 and far.longitudinalPlanSource == "lead0"
 
 
 def test_planner_runs_with_the_stock_acc(monkeypatch):
