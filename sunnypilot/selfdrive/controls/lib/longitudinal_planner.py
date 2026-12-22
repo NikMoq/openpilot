@@ -12,6 +12,7 @@ from openpilot.common.constants import CV
 from openpilot.selfdrive.car.cruise import V_CRUISE_MAX
 from openpilot.selfdrive.controls.lib.curve_speed import CurveSpeed
 from openpilot.sunnypilot.selfdrive.controls.lib.e2e_alerts_helper import E2EAlertsHelper
+from openpilot.sunnypilot.selfdrive.controls.lib.model_speed import ModelSpeedControl
 from openpilot.sunnypilot.selfdrive.controls.lib.smart_cruise_control.smart_cruise_control import SmartCruiseControl
 from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.speed_limit_assist import SpeedLimitAssist
 from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.speed_limit_resolver import SpeedLimitResolver
@@ -48,6 +49,7 @@ class LongitudinalPlannerSP:
     self.camera.maximum_driver_speed_mps = V_CRUISE_MAX * CV.KPH_TO_MS
     self.camera_compatible = (CP_SP.intelligentCruiseButtonManagementAvailable and not CP_SP.pcmCruiseSpeed and
                               not CP.openpilotLongitudinalControl)
+    self.model_speed = ModelSpeedControl(self.camera_compatible)
 
   # LongitudinalPlanner assigns this every frame: a release shorter than the debounce keeps the stop
   @property
@@ -69,6 +71,10 @@ class LongitudinalPlannerSP:
     # Smart Cruise Control
     self.scc.update(sm, long_enabled, long_override, v_ego, a_ego, v_cruise)
 
+    # Speed the model wants, through the cruise buttons (the curve offset is the one of the previous frame)
+    self.model_speed.update(sm, long_enabled, long_override, v_ego, a_ego, v_cruise,
+                            curve_offset=getattr(self.curve_speed, 'accel_offset', 0.0))
+
     # Speed Limit Resolver
     self.resolver.update(v_ego, sm, camera_compatible=self.camera_compatible)
 
@@ -84,6 +90,7 @@ class LongitudinalPlannerSP:
       LongitudinalPlanSource.sccVision: (self.scc.vision.output_v_target, self.scc.vision.output_a_target),
       LongitudinalPlanSource.sccMap: (self.scc.map.output_v_target, self.scc.map.output_a_target),
       LongitudinalPlanSource.speedLimitAssist: (self.sla.output_v_target, self.sla.output_a_target),
+      LongitudinalPlanSource.modelSpeed: (self.model_speed.output_v_target, self.model_speed.output_a_target),
     }
 
     self.source = min(targets, key=lambda k: targets[k][0])

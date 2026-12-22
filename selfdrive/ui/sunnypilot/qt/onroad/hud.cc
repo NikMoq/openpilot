@@ -71,6 +71,7 @@ void HudRendererSP::updateState(const UIState &s) {
     smartCruiseControlVisionActive = lp_sp.getSmartCruiseControl().getVision().getActive();
     smartCruiseControlMapEnabled = lp_sp.getSmartCruiseControl().getMap().getEnabled();
     smartCruiseControlMapActive = lp_sp.getSmartCruiseControl().getMap().getActive();
+    modelSpeedActive = lp_sp.getLongitudinalPlanSource() == cereal::LongitudinalPlanSP::LongitudinalPlanSource::MODEL_SPEED;
     const auto camera_control = lp_sp.getSpeedCameraControl();
     speedCameraControlEnabled = camera_control.getEnabled();
     speedCameraControlActive = camera_control.getActive();
@@ -88,7 +89,9 @@ void HudRendererSP::updateState(const UIState &s) {
     speedCameraControlState.clear();
     speedCameraControlReason.clear();
     speedCameraControlManualTakeover = false;
+    modelSpeedActive = false;
   }
+  navBanner.update(sm, is_metric);
   greenLightAlert = lp_sp.getE2eAlerts().getGreenLightAlert();
   leadDepartAlert = lp_sp.getE2eAlerts().getLeadDepartAlert();
 
@@ -247,6 +250,13 @@ void HudRendererSP::draw(QPainter &p, const QRect &surface_rect) {
     }
     smartCruiseControlMapFrame = smartCruiseControlMapActive ? (smartCruiseControlMapFrame + 1) : 0;
 
+    // The set speed is lowered because the model wants to go slower
+    if (modelSpeedActive && pulseElement(modelSpeedFrame)) {
+      drawSmartCruiseControlOnroadIcon(p, surface_rect, x_offset, i == 0 ? y1_offset : i == 1 ? y2_offset : -200, tr("AUTO").toStdString());
+    }
+    modelSpeedFrame = modelSpeedActive ? (modelSpeedFrame + 1) : 0;
+
+    navBanner.draw(p, surface_rect);
     hudBars.draw(p, surface_rect, devUiInfo == 2 ? 60 : 0);
 
     // Bottom Dev UI

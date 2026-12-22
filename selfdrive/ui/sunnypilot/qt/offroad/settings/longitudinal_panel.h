@@ -38,6 +38,7 @@ private:
   ParamControlSP *speedCameraControlEnabled = nullptr;
   ParamControl *SmartCruiseControlVision;
   ParamControl *SmartCruiseControlMap;
+  ParamControl *modelSpeedControl;
   ParamControl *intelligentCruiseButtonManagement = nullptr;
   SpeedLimitSettings *speedLimitScreen;
   PushButtonSP *speedLimitSettings;

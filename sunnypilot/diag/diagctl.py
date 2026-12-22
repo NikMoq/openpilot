@@ -11,6 +11,8 @@
   python -m openpilot.sunnypilot.diag.diagctl setup --host H --host-key "ssh-ed25519 AAAA..." [--always-on]
   python -m openpilot.sunnypilot.diag.diagctl live      # быстрый снимок состояния (в дороге)
   python -m openpilot.sunnypilot.diag.diagctl vpn https://...  # VPN-подписка (или QR подписки камере водителя)
+  python -m openpilot.sunnypilot.diag.diagctl nav to "Москва, Тверская 1" # маршрут: адрес или "55.75, 37.61"; nav clear | status
+  python -m openpilot.sunnypilot.diag.diagctl nav token pk...      # свой ключ Mapbox (без него - OSRM)
   python -m openpilot.sunnypilot.diag.diagctl update waze [--parked] [--reboot]
   python -m openpilot.sunnypilot.diag.diagctl rollback [--parked] [--reboot]
 """
@@ -302,6 +304,41 @@ def vpn(args, root: Path) -> int:
   return 0
 
 
+def nav(args, root: Path, params=None) -> int:
+  from openpilot.selfdrive.navigation import providers
+  if args.action == "token":
+    if args.value is not None and not re.fullmatch(r"pk\.[\w.-]{20,300}", args.value):
+      print("Ошибка: нужен публичный ключ Mapbox (pk....)")
+      return 1
+    providers.save_token(args.value, root)
+    print("Ключ Mapbox сохранён" if args.value else "Ключ Mapbox удалён, маршруты строит OSRM")
+    return 0
+  if params is None:
+    from openpilot.common.params import Params
+    params = Params()
+  if args.action == "to":
+    if not args.value:
+      print("Ошибка: укажите адрес или координаты")
+      return 1
+    try:
+      place = providers.find_address(args.value)
+    except OSError as error:
+      print(f"Ошибка: {error}")
+      return 1
+    if place is None:
+      print("Адрес не найден")
+      return 1
+    params.put("NavDestination", place)
+    print(f"Маршрут: {place['name']} ({place['latitude']:.5f}, {place['longitude']:.5f})")
+  elif args.action == "clear":
+    params.remove("NavDestination")
+    print("Маршрут сброшен")
+  destination = params.get("NavDestination")
+  print(f"Навигация {'включена' if params.get_bool('NavigationEnabled') else 'выключена'}; "
+        f"маршруты: {'Mapbox' if providers.read_token(root) else 'OSRM'}; цель: {(destination or {}).get('name', 'нет')}")
+  return 0
+
+
 AUTO_PORT_BASE, AUTO_PORT_SPAN = 22100, 900   # 22001/22002 stay with the first two cars set up by hand
 
 
@@ -440,6 +477,9 @@ def main(argv=None, root: Path | None = None) -> int:
   rt.add_argument("target", nargs="?", choices=("updates", "osm"))
   rt.add_argument("mode", nargs="?", choices=("direct", "bridge", "auto"), default="auto")
   rt.add_argument("--relay", default=None, help="сервер с транспортом для моста")
+  nv = sub.add_parser("nav", help="навигация: цель, сброс, ключ Mapbox")
+  nv.add_argument("action", nargs="?", choices=("to", "clear", "status", "token"), default="status")
+  nv.add_argument("value", nargs="?", default=None, help="адрес, координаты или ключ")
   for name in ("update", "rollback"):
     cmd = sub.add_parser(name)
     if name == "update":
@@ -453,6 +493,8 @@ def main(argv=None, root: Path | None = None) -> int:
     return setup(args, root)
   if args.command == "route":
     return route(args, root)
+  if args.command == "nav":
+    return nav(args, root)
   if args.command == "vpn":
     return vpn(args, root)
   if args.command == "live":

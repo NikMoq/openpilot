@@ -8,6 +8,9 @@
 
 #include <algorithm>
 
+#include <QJsonDocument>
+#include <QJsonObject>
+
 #include "selfdrive/ui/sunnypilot/qt/widgets/external_storage.h"
 
 DeveloperPanelSP::DeveloperPanelSP(SettingsWindow *parent) : DeveloperPanel(parent) {
@@ -33,6 +36,31 @@ DeveloperPanelSP::DeveloperPanelSP(SettingsWindow *parent) : DeveloperPanel(pare
   // Copyparty Toggle
   enableCopyparty = new ParamControlSP("EnableCopyparty", tr("Enable Copyparty service"), tr("Copyparty is a very capable file server, you can use it to download your routes, view your logs and even make some edits on some files from your browser. Requires you to connect to your comma locally via it's IP."), "", this, false);
   addItem(enableCopyparty);
+
+  // Navigation of openpilot 1.0: instructions on the driving screen
+  navigationToggle = new ParamControlSP("NavigationEnabled", tr("Navigation (alpha)"),
+    tr("Shows turns, distance and time to the destination on the driving screen. Needs internet. It does not steer and does not change speed."), "", this);
+  addItem(navigationToggle);
+  QObject::connect(navigationToggle, &ParamControlSP::toggleFlipped, this, [=](bool) { refreshNavigation(); });
+
+  navDestinationBtn = new ButtonControlSP(tr("Destination"), tr("SET"),
+    tr("Address (Latin letters are understood: moskva tverskaya 1) or coordinates: 55.7558, 37.6173. The address and position are sent to map services. The destination is cleared after the drive."));
+  QObject::connect(navDestinationBtn, &ButtonControlSP::clicked, [=]() {
+    if (!params.get("NavDestination").empty()) {
+      params.remove("NavDestination");
+    } else {
+      const QString query = InputDialog::getText(tr("Destination"), this, tr("Address or coordinates"), false, 3).trimmed();
+      if (!query.isEmpty()) {
+        params.put("NavDestination", QJsonDocument(QJsonObject{{"query", query}}).toJson(QJsonDocument::Compact).toStdString());
+      }
+    }
+    refreshNavigation();
+  });
+  addItem(navDestinationBtn);
+
+  QTimer *navTimer = new QTimer(this);
+  QObject::connect(navTimer, &QTimer::timeout, this, [=]() { if (isVisible()) refreshNavigation(); });
+  navTimer->start(2000);
 
   // Quickboot Mode Toggle
   prebuiltToggle = new ParamControlSP("QuickBootToggle", tr("Enable Quickboot Mode"), tr(""), "", this, true);
@@ -60,6 +88,17 @@ DeveloperPanelSP::DeveloperPanelSP(SettingsWindow *parent) : DeveloperPanel(pare
   addItem(errorLogBtn);
 
   QObject::connect(uiState(), &UIState::offroadTransition, this, &DeveloperPanelSP::updateToggles);
+}
+
+void DeveloperPanelSP::refreshNavigation() {
+  const QJsonObject destination = QJsonDocument::fromJson(QByteArray::fromStdString(params.get("NavDestination"))).object();
+  navDestinationBtn->setEnabled(params.getBool("NavigationEnabled"));
+  navDestinationBtn->setText(destination.isEmpty() ? tr("SET") : tr("CLEAR"));
+  QString value;
+  if (destination.contains("error")) value = tr("address not found");
+  else if (destination.contains("query")) value = destination["query"].toString();
+  else if (!destination.isEmpty()) value = destination["name"].toString();
+  navDestinationBtn->setValue(value.size() > 32 ? value.left(31) + "…" : value);
 }
 
 void DeveloperPanelSP::updateToggles(bool offroad) {
@@ -92,4 +131,5 @@ void DeveloperPanelSP::showEvent(QShowEvent *event) {
   DeveloperPanel::showEvent(event);
   AbstractControlSP::UpdateAllAdvancedControls();
   updateToggles(!uiState()->scene.started);
+  refreshNavigation();
 }

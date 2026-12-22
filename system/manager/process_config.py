@@ -81,6 +81,9 @@ def always_run(started: bool, params: Params, CP: car.CarParams) -> bool:
 def only_onroad(started: bool, params: Params, CP: car.CarParams) -> bool:
   return started
 
+def navigation(started: bool, params: Params, CP: car.CarParams) -> bool:
+  return started and params.get_bool("NavigationEnabled")
+
 def only_offroad(started: bool, params: Params, CP: car.CarParams) -> bool:
   return not started
 
@@ -223,6 +226,9 @@ procs += [
   NativeProcess("mapd", Paths.mapd_root(), MAPD_LAUNCH, mapd_ready),
   # carState takes 15 readers at most and is full: lateral maneuvers (a test mode) borrow the slot of mapd_manager
   PythonProcess("mapd_manager", "sunnypilot.mapd.mapd_manager", not_lat_maneuver),
+
+  # turn instructions on the screen (display only)
+  PythonProcess("navd", "selfdrive.navigation.navd", navigation),
 
   # locationd
   NativeProcess("locationd_llk", "sunnypilot/selfdrive/locationd", ["./locationd"], only_onroad),

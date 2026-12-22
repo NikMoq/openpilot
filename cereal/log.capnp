@@ -2230,7 +2230,28 @@ struct DriverMonitoringState @0xb83cda094a1da284 {
   hiStdCount @14 :UInt32;
   isActiveMode @16 :Bool;
   isRHD @4 :Bool;
+  uncertainCount @19 :UInt32;
 
+  # openpilot 1.0 policy; 20-21 are taken upstream
+  lockout @22 :Bool;
+  lockoutCount @23 :Int8;
+  lockoutMinutesRemaining @24 :Int8;
+  lockoutUntilRestart @25 :Bool;
+  alert3Count @26 :Int8;
+  sleepAlert1Count @27 :Int8;
+  noResponseCount @28 :Int8;
+  noResponseForceDecel @29 :Bool;
+  alwaysOn @30 :Bool;
+  alwaysOnLockout @31 :Bool;
+  alertLevel @32 :UInt8;  # 0 none, 1 green, 2 orange, 3 red
+  sleepWarning @33 :Bool;
+  sleepValidCount @34 :UInt32;
+  sleepCooldownCount @35 :UInt32;
+  uncertainOffroadAlertPercent @36 :Int8;
+  driverInteracting @37 :Bool;
+
+  phoneProbOffsetDEPRECATED @20 :Float32;
+  phoneProbValidCountDEPRECATED @21 :UInt32;
   isPreviewDEPRECATED @15 :Bool;
   rhdCheckedDEPRECATED @5 :Bool;
   eventsDEPRECATED @0 :List(Car.OnroadEventDEPRECATED);

@@ -46,6 +46,13 @@ ButtonType = car.CarState.ButtonEvent.Type
 SafetyModel = car.CarParams.SafetyModel
 TurnDirection = custom.ModelDataV2SP.TurnDirection
 
+# driver monitoring alert level -> (camera policy, wheel touch policy)
+DM_ALERT_EVENTS = {
+  1: (EventName.preDriverDistracted, EventName.preDriverUnresponsive),
+  2: (EventName.promptDriverDistracted, EventName.promptDriverUnresponsive),
+  3: (EventName.driverDistracted, EventName.driverUnresponsive),
+}
+
 IGNORED_SAFETY_MODES = (SafetyModel.silent, SafetyModel.noOutput)
 
 
@@ -136,6 +143,8 @@ class SelfdriveD:
       self.params
     )
     self.recalibrating_seen = False
+    self.dm_lockout_set = False
+    self.dm_uncertain_alerted = False
     self.state_machine = StateMachine()
     self.rk = Ratekeeper(100, print_delay_threshold=None)
 
@@ -166,6 +175,28 @@ class SelfdriveD:
 
     self.car_events_sp = CarSpecificEventsSP(self.CP, self.CP_SP)
 
+
+  def update_driver_monitoring_events(self):
+    dm = self.sm['driverMonitoringState']
+    # Block engaging until lockout times out or ignition reset
+    if dm.lockout and not self.dm_lockout_set:
+      self.params.put_bool_nonblocking("DriverTooDistracted", True)
+      self.dm_lockout_set = True
+    elif not dm.lockout and self.dm_lockout_set:
+      self.params.put_bool_nonblocking("DriverTooDistracted", False)
+      self.dm_lockout_set = False
+    # No entry conditions
+    if dm.lockout or dm.alwaysOnLockout:
+      self.events.add(EventName.tooDistracted)
+    # Alerts
+    if self.sm.updated['driverMonitoringState'] and dm.sleepWarning and dm.alertLevel == 0:
+      self.events_sp.add(custom.OnroadEventSP.EventName.sleepWarning)
+    if dm.alertLevel in DM_ALERT_EVENTS:
+      self.events.add(DM_ALERT_EVENTS[dm.alertLevel][0 if dm.isActiveMode else 1])
+    # Warn consistent DM uncertainty
+    if dm.uncertainOffroadAlertPercent >= 100 and not self.dm_uncertain_alerted:
+      set_offroad_alert("Offroad_DriverMonitoringUncertain", True)
+      self.dm_uncertain_alerted = True
 
   def update_events(self, CS):
     """Compute onroadEvents from carState"""
@@ -211,7 +242,7 @@ class SelfdriveD:
       self.events.add(EventName.resumeBlocked)
 
     if not self.CP.notCar:
-      self.events.add_from_msg(self.sm['driverMonitoringState'].events)
+      self.update_driver_monitoring_events()
       self.events_sp.add_from_msg(self.sm['longitudinalPlanSP'].events)
 
     # Add car events, ignore if CAN isn't valid

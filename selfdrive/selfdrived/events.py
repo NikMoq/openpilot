@@ -103,6 +103,15 @@ def audio_feedback_alert(CP: car.CarParams, CS: car.CarState, sm: messaging.SubM
     priority=Priority.LOW)
 
 
+def too_distracted_alert(CP: car.CarParams, CS: car.CarState, sm: messaging.SubMaster, metric: bool, soft_disable_time: int, personality) -> Alert:
+  dm = sm['driverMonitoringState']
+  if dm.lockout:
+    if dm.lockoutUntilRestart:
+      return NoEntryAlert('Включение недоступно до перезапуска', alert_text_1='Слишком частое отвлечение внимания')
+    return NoEntryAlert(f"Включение будет доступно через {dm.lockoutMinutesRemaining} мин", alert_text_1='Слишком частое отвлечение внимания')
+  return NoEntryAlert('Следите за дорогой, чтобы включить систему')
+
+
 # *** debug alerts ***
 
 def out_of_space_alert(CP: car.CarParams, CS: car.CarState, sm: messaging.SubMaster, metric: bool, soft_disable_time: int, personality) -> Alert:
@@ -600,7 +609,7 @@ EVENTS: dict[int, dict[str, Alert | AlertCallbackType]] = {
   },
 
   EventName.tooDistracted: {
-    ET.NO_ENTRY: NoEntryAlert('Слишком частое отвлечение внимания'),
+    ET.NO_ENTRY: too_distracted_alert,
   },
 
   EventName.excessiveActuation: {

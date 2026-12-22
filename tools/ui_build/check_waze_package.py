@@ -38,10 +38,17 @@ SOURCES = ('common/params_keys.h', 'common/params.cc', 'common/params_pyx.pyx', 
            'selfdrive/ui/sunnypilot/qt/offroad/settings/lateral/lane_change_settings.cc',
            'selfdrive/ui/sunnypilot/qt/offroad/settings/display_panel.cc',
            'selfdrive/ui/sunnypilot/qt/offroad/settings/visuals_panel.cc',
-           'selfdrive/ui/qt/offroad/developer_panel.cc', 'selfdrive/ui/qt/offroad/settings.cc')
+           'selfdrive/ui/qt/offroad/developer_panel.cc', 'selfdrive/ui/qt/offroad/settings.cc',
+           # Model speed and navigation (2026-12-22, second rebuild)
+           'selfdrive/ui/sunnypilot/qt/onroad/nav_banner.h', 'selfdrive/ui/sunnypilot/qt/onroad/hud.cc',
+           'selfdrive/ui/sunnypilot/qt/onroad/hud.h', 'selfdrive/ui/sunnypilot/ui.cc',
+           'selfdrive/ui/sunnypilot/qt/offroad/settings/longitudinal_panel.cc',
+           'selfdrive/ui/sunnypilot/qt/offroad/settings/longitudinal_panel.h')
 UI_TEXTS = (b'Custom database URL', b'Yandex Navigator', b'Yandex Status', b'Yandex API key',
             b'Speed cameras, mobile cameras, and police posts.', b'Remote access', b'ConnectPanel', b'   Connect', b'session.json',
-            b'Server QR code', b'VPN QR code', b'route_request.json', b'qr/request.json', b'LogPushMode', b'Scarab (Default)', b'TorqueControlTune', b'ScreenSaverEnabled', b'RoadEdgeLaneChangeEnabled')
+            b'Server QR code', b'VPN QR code', b'route_request.json', b'qr/request.json', b'LogPushMode', b'Scarab (Default)', b'TorqueControlTune',
+            b'ScreenSaverEnabled', b'RoadEdgeLaneChangeEnabled',
+            b'ModelSpeedControl', b'NavigationEnabled', b'NavBanner')
 ICBM_FILES = ('selfdrive/pandad/pq_icbm_release.py', 'selfdrive/pandad/pq_icbm_release.json',
               'selfdrive/pandad/pandad', 'panda/board/obj/panda.bin.signed')
 

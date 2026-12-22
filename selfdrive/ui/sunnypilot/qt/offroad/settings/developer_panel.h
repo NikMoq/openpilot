@@ -19,10 +19,14 @@ public:
 private:
   ParamControlSP *enableCopyparty;
   ParamControlSP *enableGithubRunner;
+  ParamControlSP *navigationToggle;
+  ButtonControlSP *navDestinationBtn;
   ButtonControlSP *errorLogBtn;
   ParamControlSP *prebuiltToggle;
   Params params;
   ParamControlSP *showAdvancedControls;
+
+  void refreshNavigation();
 
 private slots:
   void updateToggles(bool offroad);

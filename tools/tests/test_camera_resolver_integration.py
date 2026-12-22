@@ -80,7 +80,7 @@ def control(monkeypatch):
   buttons = Buttons
   custom = NS(LongitudinalPlanSP=NS(SpeedLimit=NS(Source=source, AssistState=state),
                                   LongitudinalPlanSource=NS(cruise="cruise", sccVision="sccVision", sccMap="sccMap",
-                                                            speedLimitAssist="speedLimitAssist")),
+                                                            speedLimitAssist="speedLimitAssist", modelSpeed="modelSpeed")),
               OnroadEventSP=NS(EventName=NS(speedLimitChanged=1, speedLimitActive=2, speedLimitPreActive=3, speedLimitPending=4)),
               CarParamsSP=object)
   car = NS(CarParams=object, CarState=NS(ButtonEvent=NS(Type=buttons)))
@@ -96,11 +96,12 @@ def control(monkeypatch):
   stub('openpilot.common.gps', get_gps_location_service=lambda _: 'gps')
   stub('openpilot.common.realtime', DT_MDL=0.05)
   load('openpilot.common.constants', 'common/constants.py')
+  load('openpilot.common.filter_simple', 'common/filter_simple.py')
   stub('openpilot.sunnypilot.mapd.camera_updater', CameraParams=Params)
   stub('openpilot.selfdrive.controls.lib.drive_helpers', CONTROL_N=1)
   stub('openpilot.selfdrive.modeld.constants', ModelConstants=NS(T_IDXS=[0, 1]))
   stub('openpilot.sunnypilot.selfdrive.selfdrived.events', EventsSP=Events)
-  stub('openpilot.selfdrive.car.cruise', V_CRUISE_MAX=145)
+  stub('openpilot.selfdrive.car.cruise', V_CRUISE_MAX=145, V_CRUISE_UNSET=255)
   stub('opendbc.car', structs=NS(CarParams=object, CarParamsSP=object))
   logs = []
   stub('openpilot.common.swaglog', cloudlog=NS(info=lambda *args: logs.append(args)))
@@ -109,7 +110,7 @@ def control(monkeypatch):
   stub('openpilot.sunnypilot.selfdrive.controls.lib.e2e_alerts_helper', E2EAlertsHelper=object)
   stub('openpilot.sunnypilot.selfdrive.controls.lib.smart_cruise_control.smart_cruise_control', SmartCruiseControl=object)
   base = 'openpilot.sunnypilot.selfdrive.controls.lib.'
-  for module in ['camera_speed_adapter', 'speed_limit.common', 'speed_limit.helpers', 'speed_limit.speed_limit_resolver',
+  for module in ['model_speed', 'camera_speed_adapter', 'speed_limit.common', 'speed_limit.helpers', 'speed_limit.speed_limit_resolver',
                  'speed_limit.speed_limit_assist', 'longitudinal_planner']:
     load(base + module, 'sunnypilot/selfdrive/controls/lib/' + module.replace('.', '/') + '.py')
   resolver_module = sys.modules[base + 'speed_limit.speed_limit_resolver']
@@ -123,6 +124,7 @@ def control(monkeypatch):
   planner.camera_compatible, planner.events_sp = True, Events()
   planner.scc = NS(vision=NS(output_v_target=255., output_a_target=0.), map=NS(output_v_target=255., output_a_target=0.),
                    update=lambda *args: None)
+  planner.model_speed, planner.curve_speed = planner_module.ModelSpeedControl(True), NS(accel_offset=0.)
   now = resolver_module.time.time()
   lmd = NS(locationValid=True, speedLimit=20/3.6, speedLimitValid=True, speedLimitAhead=0., speedLimitAheadValid=False,
            speedCameraControlVersion=1, speedCameraControlState='ACTIVE',
@@ -150,6 +152,15 @@ def control(monkeypatch):
 
 def update(c):
   return c.planner.update_targets(c.sm, 100/3.6, 0., c.cs.vCruise/3.6)[0]
+
+
+@pytest.mark.parametrize('model_kph, source, target', [(50, 'modelSpeed', 50), (90, 'speedLimitAssist', 75)])
+def test_model_speed_and_camera_take_the_lower_target(control, model_kph, source, target):
+  c = control
+  c.planner.model_speed.update = lambda *_, **__: None
+  c.planner.model_speed.output_v_target = model_kph / 3.6
+  assert update(c) == pytest.approx(target / 3.6)
+  assert c.planner.source == source
 
 
 def test_native_offset_autoaccept_and_four_source_arbitration(control):

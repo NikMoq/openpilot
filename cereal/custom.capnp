@@ -319,6 +319,7 @@ struct LongitudinalPlanSP @0xf35cc4560bbf6ec2 {
     sccVision @1;
     sccMap @2;
     speedLimitAssist @3;
+    modelSpeed @4;
   }
 
   struct E2eAlerts {
@@ -373,6 +374,7 @@ struct OnroadEventSP @0xda96579883444c35 {
     e2eChime @23;
     laneChangeRoadEdge @24;
     lateralManeuver @25;
+    sleepWarning @26;
   }
 }
 

@@ -81,6 +81,14 @@ LongitudinalPanel::LongitudinalPanel(QWidget *parent) : QWidget(parent) {
     "");
   list->addItem(SmartCruiseControlMap);
 
+  modelSpeedControl = new ParamControl(
+    "ModelSpeedControl",
+    russian_help ? QStringLiteral("Скорость по модели") : tr("Model Speed Control"),
+    russian_help ? QStringLiteral("Когда модель хочет ехать медленнее, ICBM снижает уставку штатного круиза, а потом возвращает вашу. Выше вашей уставки не поднимает. За впереди идущей машиной не вмешивается — её держит штатный круиз. Ниже 30 км/ч круиз не едет: на красный свет и перед препятствием машину НЕ остановит, тормозите сами. Во время работы на экране мигает «АВТО».")
+                 : tr("When the model wants to go slower, ICBM lowers the set speed of the car's cruise control and then restores yours. It never goes above your set speed and leaves cars ahead to the cruise control. The cruise control does not go below 30 km/h: it will NOT stop at a red light. AUTO blinks on the screen while it works."),
+    "");
+  list->addItem(modelSpeedControl);
+
   customAccIncrement = new CustomAccIncrement("CustomAccIncrementsEnabled", tr("Custom ACC Speed Increments"), "", "", this);
   list->addItem(customAccIncrement);
 
@@ -179,6 +187,10 @@ void LongitudinalPanel::refresh(bool _offroad) {
       SmartCruiseControlVision->setEnabled(false);
       SmartCruiseControlMap->setEnabled(false);
     }
+
+    if (!has_icbm) params.remove("ModelSpeedControl");
+    modelSpeedControl->setEnabled(has_icbm);
+    modelSpeedControl->refresh();
 
     intelligentCruiseButtonManagement->refresh();
     customAccIncrement->refresh();

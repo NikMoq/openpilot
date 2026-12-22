@@ -241,4 +241,12 @@ EVENTS_SP: dict[int, dict[str, Alert | AlertCallbackType]] = {
       AlertStatus.normal, AlertSize.none,
       Priority.MID, VisualAlert.none, AudibleAlert.prompt, 3.),
   },
+
+  EventNameSP.sleepWarning: {
+    ET.PERMANENT: Alert(
+      'СЛЕДИТЕ ЗА ДОРОГОЙ',
+      'Водитель засыпает',
+      AlertStatus.userPrompt, AlertSize.full,
+      Priority.HIGH, VisualAlert.steerRequired, AudibleAlert.prompt, 3.),
+  },
 }

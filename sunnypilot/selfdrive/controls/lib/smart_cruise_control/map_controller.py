@@ -2,7 +2,9 @@ import json
 import math
 import platform
 
+import cereal.messaging as messaging
 from cereal import custom
+from openpilot.common.gps import get_gps_location_service
 from openpilot.common.params import Params
 from openpilot.common.realtime import DT_MDL
 from openpilot.selfdrive.car.cruise import V_CRUISE_UNSET
@@ -84,8 +86,17 @@ class SmartCruiseControlMap:
     self.target_lon = 0.0
     self.frame = -1
 
-    self.last_position = coordinate_from_param("LastGPSPosition", self.mem_params) or Coordinate(0.0, 0.0)
+    self.gps_location_service = get_gps_location_service(self.params)
+    self.last_position = self.read_position()
     self.target_velocities = velocities_from_param("MapTargetVelocities", self.mem_params) or []
+
+  def read_position(self, sm: messaging.SubMaster = None) -> Coordinate:
+    # the GPS message is up to a second fresher than the position mapd_manager leaves in the params
+    if sm is not None and self.gps_location_service in sm.data and sm.alive[self.gps_location_service]:
+      gps = sm[self.gps_location_service]
+      if gps.hasFix:
+        return Coordinate(gps.latitude, gps.longitude)
+    return coordinate_from_param("LastGPSPosition", self.mem_params) or Coordinate(0.0, 0.0)
 
   def get_v_target_from_control(self) -> float:
     if self.is_active:
@@ -100,8 +111,8 @@ class SmartCruiseControlMap:
     if self.frame % int(PARAMS_UPDATE_PERIOD / DT_MDL) == 0:
       self.enabled = self.params.get_bool("SmartCruiseControlMap")
 
-  def update_calculations(self) -> None:
-    self.last_position = coordinate_from_param("LastGPSPosition", self.mem_params) or Coordinate(0.0, 0.0)
+  def update_calculations(self, sm: messaging.SubMaster = None) -> None:
+    self.last_position = self.read_position(sm)
     lat = self.last_position.latitude
     lon = self.last_position.longitude
 
@@ -151,8 +162,8 @@ class SmartCruiseControlMap:
         a = 0.5 * TARGET_JERK
         b = self.a_ego
         c = self.v_ego - tv
-        t_a = -1 * ((b**2 - 4 * a * c) ** 0.5 + b) / 2 * a
-        t_b = ((b**2 - 4 * a * c) ** 0.5 - b) / 2 * a
+        t_a = -1 * ((b**2 - 4 * a * c) ** 0.5 + b) / (2 * a)
+        t_b = ((b**2 - 4 * a * c) ** 0.5 - b) / (2 * a)
         if not isinstance(t_a, complex) and t_a > 0:
           t = t_a
         else:
@@ -243,7 +254,7 @@ class SmartCruiseControlMap:
 
     return enabled, active
 
-  def update(self, long_enabled: bool, long_override: bool, v_ego, a_ego, v_cruise) -> None:
+  def update(self, sm: messaging.SubMaster, long_enabled: bool, long_override: bool, v_ego, a_ego, v_cruise) -> None:
     self.long_enabled = long_enabled
     self.long_override = long_override
     self.v_ego = v_ego
@@ -251,7 +262,7 @@ class SmartCruiseControlMap:
     self.v_cruise = v_cruise
 
     self.update_params()
-    self.update_calculations()
+    self.update_calculations(sm)
 
     self.is_enabled, self.is_active = self._update_state_machine()
 

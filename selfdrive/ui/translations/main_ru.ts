@@ -1112,6 +1112,7 @@ Pause Steering: ALC will be paused after the brake pedal is manually pressed.</s
         <source>&lt;b&gt;Unsupported branch detected&lt;/b&gt; - The current version of &lt;b&gt;&lt;u&gt;%1&lt;/u&gt;&lt;/b&gt; branch is no longer supported on the comma three. Please go to &lt;b&gt;[Device &gt; Software]&lt;/b&gt; and install a supported branch with &lt;b&gt;&lt;u&gt;-tici&lt;/u&gt;&lt;/b&gt; in the branch name for the comma three.</source>
         <translation>&lt;b&gt;Ветка не поддерживается&lt;/b&gt; — текущая версия ветки &lt;b&gt;&lt;u&gt;%1&lt;/u&gt;&lt;/b&gt; больше не поддерживается на comma three. Откройте &lt;b&gt;[Система &gt; Обновление]&lt;/b&gt; и установите совместимую ветку с &lt;b&gt;&lt;u&gt;-tici&lt;/u&gt;&lt;/b&gt; в названии.</translation>
     </message>
+    <message><source>Poor driver visibility. Ensure the device has a clear view of the driver, which can be checked in the device settings. Extreme lighting conditions or unconventional mounting positions may also trigger this alert.</source><translation>Камера плохо видит водителя. Проверьте обзор в настройках устройства. Предупреждение может появиться и из-за яркого солнца или необычного места установки.</translation></message>
 </context>
 <context>
     <name>OffroadHome</name>
@@ -3845,6 +3846,14 @@ This only toggles the visibility of the controls; it does not toggle the actual 
     <message><source>through server</source><translation>через сервер</translation></message>
     <message><source>unavailable</source><translation>недоступно</translation></message>
     <message><source>auto</source><translation>авто</translation></message>
+    <message><source>Navigation (alpha)</source><translation>Навигация (альфа)</translation></message>
+    <message><source>Shows turns, distance and time to the destination on the driving screen. Needs internet. It does not steer and does not change speed.</source><translation>Показывает повороты, расстояние и время до цели на экране движения. Нужен интернет. Машиной не рулит и скорость не меняет.</translation></message>
+    <message><source>Destination</source><translation>Куда едем</translation></message>
+    <message><source>SET</source><translation>ЗАДАТЬ</translation></message>
+    <message><source>CLEAR</source><translation>СБРОСИТЬ</translation></message>
+    <message><source>Address or coordinates</source><translation>Адрес или координаты</translation></message>
+    <message><source>address not found</source><translation>адрес не найден</translation></message>
+    <message><source>Address (Latin letters are understood: moskva tverskaya 1) or coordinates: 55.7558, 37.6173. The address and position are sent to map services. The destination is cleared after the drive.</source><translation>Адрес (можно латиницей: moskva tverskaya 1) или координаты: 55.7558, 37.6173. Адрес и место машины отправляются картографическим сервисам. После поездки цель сбрасывается.</translation></message>
 </context>
 
 <context>
@@ -3947,6 +3956,7 @@ DEPARTING</source><translation>АВТО ВПЕРЕДИ
     <message><source>Near</source><translation>Близко</translation></message>
     <message><source>AHEAD</source><translation>ВПЕРЕДИ</translation></message>
     <message><source>MAX</source><translation>МАКС</translation></message>
+    <message><source>AUTO</source><translation>АВТО</translation></message>
 </context>
 
 <context>
@@ -4518,5 +4528,14 @@ Default: %1. Custom HTTPS sources do not use the backup. Source and direction da
     <message><source>Post-Blinker Delay</source><translation>Задержка после поворотника</translation></message>
     <message><source>Delay before lateral control resumes after the turn signal ends.</source><translation>Через сколько секунд после выключения поворотника вернётся руление.</translation></message>
     <message><source>s</source><translation>с</translation></message>
+</context>
+<context>
+    <name>NavBanner</name>
+    <message><source>%1 min</source><translation>%1 мин</translation></message>
+    <message><source>%1 h %2 min</source><translation>%1 ч %2 мин</translation></message>
+    <message><source>%1 m</source><translation>%1 м</translation></message>
+    <message><source>%1 km</source><translation>%1 км</translation></message>
+    <message><source>%1 ft</source><translation>%1 фт</translation></message>
+    <message><source>%1 mi</source><translation>%1 ми</translation></message>
 </context>
 </TS>

@@ -163,5 +163,18 @@ def test_driver_monitoring_logic():
   from openpilot.selfdrive.monitoring import test_monitoring
   tests = [n for n in dir(test_monitoring.TestMonitoring) if n.startswith('test_')]
   assert len(tests) >= 11
+
+  class FreshParams:  # upstream gives every test its own params
+    def get(self, *_, **__):
+      return None
+
+    def get_bool(self, *_):
+      return False
+
+    def put(self, *_, **__):
+      pass
+
+  test_monitoring.DriverMonitoring.__init__.__globals__['Params'] = FreshParams
   for name in tests:
     getattr(test_monitoring.TestMonitoring(), name)()
+  test_monitoring.TestRunStepEngagement().test_run_step_engagement()
