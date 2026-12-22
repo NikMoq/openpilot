@@ -19,7 +19,7 @@ from openpilot.system.athena.registration import register, UNREGISTERED_DONGLE_I
 from openpilot.common.swaglog import cloudlog, add_file_handler
 from openpilot.system.version import get_build_metadata, terms_version, training_version
 from openpilot.system.hardware.hw import Paths
-from openpilot.system.manager.ui_params import clear_all_keeping_ui_params
+from openpilot.system.manager.ui_params import clear_all_keeping_ui_params, write_defaults
 from openpilot.sunnypilot.diag import logpush_mode
 
 
@@ -49,10 +49,7 @@ def manager_init() -> None:
     params.put_bool("AlwaysOnDM", True)
 
   # set unset params to their default value
-  for k in params.all_keys():
-    default_value = params.get_default_value(k)
-    if default_value is not None and params.get(k) is None:
-      params.put(k, default_value)
+  write_defaults(params)
 
   # Create folders needed for msgq
   try:

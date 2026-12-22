@@ -1,16 +1,16 @@
 {
   "schema_version": 1,
   "source_commit": "43d5bdd9a3989926767e4bb87d551e03dc205bd6",
-  "source_note": "Later the same day: params_pyx and UI rebuilt with model speed through the cruise buttons, the navigation switch, destination row and instruction banner, and the parameters of driver monitoring 1.0. Same day: params_pyx and UI rebuilt with the switches of sunnypilot 1.0 (Blendful, camera offset, road edge, blinker delay, torque tunes, screen saver, torque and acceleration bars, initial speed, maneuver and debug modes); experimental mode and DEC removed. UI rebuilt 2026-12-22 from a dev-1.0 working-tree snapshot (LF) based on 43d5bdd: Models panel for the openpilot 1.0 model list (default Scarab, one file per model, checking stage, download speed, cancel). UI rebuilt 2026-12-19 from a git-archive snapshot (LF) of 60845f8 plus our comma Connect: settings section 'Connect' (connect_panel.h: drive stats + remote access, server/VPN QR codes, logs to server, download routes, device key; these left the Developer panel), Trips and Firehose sections removed, one CONNECT side panel item = our server channel (SERVER item gone). UI rebuilt 2026-12-18 from a git-archive snapshot (LF) of a408144 plus the Developer panel switch Logs to server (LogPushMode: off / logs / logs + video). Earlier (2026-12-16): the remote-access menu: server and VPN QR codes, VPN status and refresh settings, download routes (direct / VPN / server / auto), sidebar VPN indicator, no-network state; toolchain pq35-cam-native-arm.",
+  "source_note": "Third rebuild 2026-12-22: 'Initial Max Speed' says that the car sets it when the stock ACC drives. Later the same day: params_pyx and UI rebuilt with model speed through the cruise buttons, the navigation switch, destination row and instruction banner, and the parameters of driver monitoring 1.0. Same day: params_pyx and UI rebuilt with the switches of sunnypilot 1.0 (Blendful, camera offset, road edge, blinker delay, torque tunes, screen saver, torque and acceleration bars, initial speed, maneuver and debug modes); experimental mode and DEC removed. UI rebuilt 2026-12-22 from a dev-1.0 working-tree snapshot (LF) based on 43d5bdd: Models panel for the openpilot 1.0 model list (default Scarab, one file per model, checking stage, download speed, cancel). UI rebuilt 2026-12-19 from a git-archive snapshot (LF) of 60845f8 plus our comma Connect: settings section 'Connect' (connect_panel.h: drive stats + remote access, server/VPN QR codes, logs to server, download routes, device key; these left the Developer panel), Trips and Firehose sections removed, one CONNECT side panel item = our server channel (SERVER item gone). UI rebuilt 2026-12-18 from a git-archive snapshot (LF) of a408144 plus the Developer panel switch Logs to server (LogPushMode: off / logs / logs + video). Earlier (2026-12-16): the remote-access menu: server and VPN QR codes, VPN status and refresh settings, download routes (direct / VPN / server / auto), sidebar VPN indicator, no-network state; toolchain pq35-cam-native-arm.",
   "architecture": "AArch64",
   "python_abi": "CPython 3.12",
   "qt_version": "5.12.8",
   "compiler": "clang version 10.0.0-4ubuntu1 ",
   "source_normalization": "LF",
   "artifacts": {
-    "selfdrive/ui/ui": "6cbe9ee85ffdb4c80e57e4530202d1f9ba33fe5baef0d92bd4d2164fd3ae64fc",
+    "selfdrive/ui/ui": "658f28a592528333ca74ab4f0a9ad0117409cf4af053aef05e8e613fd6c85ff1",
     "common/params_pyx.so": "4b3455b5f3375df88fac47647be40c571186204d7563cbb74964b5182aa7153f",
-    "selfdrive/ui/translations/main_ru.qm": "731c99eedf0afce20351e7c49536c2692e8172600e7c60ceda6fc8d2fecd8a71"
+    "selfdrive/ui/translations/main_ru.qm": "2979b61124589b452aaf7dd7c4d2f04fad56ea8d24b2b7fcb6c6480111e0abff"
   },
   "source_sha256": {
     "common/params_keys.h": "956d7130916543082a5fa2464a1a7075eb7e89244e0a10b6eee61bc8ed7bcc66",
@@ -19,7 +19,7 @@
     "common/params_pyx.cpp": "0121be3b448e999058c57f8a53c781f6999e9ea3707b696d613a87b7f2abd581",
     "selfdrive/ui/sunnypilot/qt/offroad/settings/longitudinal/speed_limit/speed_limit_settings.cc": "199aa257db7ebdba1fe573a9feb795ba54098d2edb6f5b054895c006d8b3a7a5",
     "selfdrive/ui/sunnypilot/qt/offroad/settings/longitudinal/speed_limit/speed_limit_settings.h": "f1d05f9bfe69773788e0736b2c424b9e47859a71f32e1730eefe5b02eea743a2",
-    "selfdrive/ui/translations/main_ru.ts": "f544aeb344670a96be51c944f0d06079663b40d9c06860bc59069e2022646ec5",
+    "selfdrive/ui/translations/main_ru.ts": "30f04522cb60574be183b3c190c62877b03443a0810b806e750e7c9f317195d0",
     "selfdrive/ui/sunnypilot/qt/diag_channel.h": "04c2b9835fab8f8facc939b360c3a860d20f2ca1c51f46e47bc565456a470f3c",
     "selfdrive/ui/sunnypilot/qt/offroad/settings/developer_panel.cc": "adfdca7789b90208f3a4c99b18f9f1cabe7eb4d3384c436cef4823d6d18cf4a4",
     "selfdrive/ui/sunnypilot/qt/offroad/settings/developer_panel.h": "690aa40a872aa163fda6dc8045da0ad33a5915579b608a70b23210196e070571",
@@ -39,7 +39,7 @@
     "selfdrive/ui/sunnypilot/qt/offroad/settings/display_panel.cc": "10e978fbe3afe870e3c88d838578c05555dc58677e0437c9b3fc6b945a1bb282",
     "selfdrive/ui/sunnypilot/qt/offroad/settings/visuals_panel.cc": "caa206b8dd181b008f097c9f8a41d8ac5eabe6c26db011317229f8c1e7bb165b",
     "selfdrive/ui/qt/offroad/developer_panel.cc": "c09d62f199b52e6265509094773d5a4eec2f0e01b123bd26df1409b9e3255f34",
-    "selfdrive/ui/qt/offroad/settings.cc": "a7fa81aca64721e8b81704632d11816bb38600b1850263e1e3c7be624a337540",
+    "selfdrive/ui/qt/offroad/settings.cc": "1d0d8b304b53b15c8c5b49de1fef8d6c05b140e2dd69f7014ea7bfeeaa227378",
     "selfdrive/ui/sunnypilot/qt/onroad/nav_banner.h": "8e5a4aa81850d81f63bdef6c9b666faaf81cd2e26d5f68bdcb5cbfadc2c0197b",
     "selfdrive/ui/sunnypilot/qt/onroad/hud.cc": "c8f174d94c4c5832e09a1fb4f8c074c89b95b3b10a80438c5c95f2f57d6825e5",
     "selfdrive/ui/sunnypilot/qt/onroad/hud.h": "0e471009e426b567ca877008bf2b1a059341dd74204b574c13e9e8519ca099a9",

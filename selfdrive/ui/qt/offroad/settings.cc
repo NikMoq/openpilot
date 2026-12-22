@@ -160,13 +160,19 @@ void TogglesPanel::updateToggles() {
     long_personality_setting->setEnabled(long_control);
   }
 #ifdef SUNNYPILOT
-  initial_cruise_speed->setEnabled(long_control && !pcm_cruise);
+  own_cruise_speed = long_control && !pcm_cruise;
+  initial_cruise_speed->setEnabled(own_cruise_speed);
   updateInitialCruiseSpeed();
 #endif
 }
 
 #ifdef SUNNYPILOT
 void TogglesPanel::updateInitialCruiseSpeed() {
+  // the stock ACC picks its own set speed: a number here would be wrong
+  if (!own_cruise_speed) {
+    initial_cruise_speed->setLabel(tr("set by\nthe car"));
+    return;
+  }
   const int kph = std::max(40, std::atoi(params.get("InitialCruiseSpeedKph").c_str()));
   const bool metric = params.getBool("IsMetric");
   initial_cruise_speed->setLabel(QString::number(metric ? kph : (int)std::nearbyint(kph * KM_TO_MILE)) + " " + (metric ? tr("km/h") : tr("mph")));

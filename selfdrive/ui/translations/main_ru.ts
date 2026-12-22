@@ -3183,6 +3183,9 @@ Reboot Required.</source>
     <message><source>sunnypilot longitudinal control may come in a future update.</source><translation>Продольное управление sunnypilot может появиться в будущем обновлении.</translation></message>
     <message><source>An alpha version of sunnypilot longitudinal control can be tested, along with Experimental mode, on non-release branches.</source><translation>Альфа-версию продольного управления sunnypilot и экспериментальный режим можно проверять в ветках, не предназначенных для выпуска.</translation></message>
     <message><source>Enable the sunnypilot longitudinal control (alpha) toggle to allow Experimental mode.</source><translation>Включите продольное управление sunnypilot (альфа), чтобы разрешить экспериментальный режим.</translation></message>
+    <message><source>set by
+the car</source><translation>задаёт
+машина</translation></message>
     <message><source>Initial Max Speed</source><translation>Начальная скорость круиза</translation></message>
     <message><source>Max speed when engaging. If you are already driving faster, your current speed is used. Needs sunnypilot longitudinal control: with the car's own ACC the car decides.</source><translation>Уставка при включении. Если вы уже едете быстрее, берётся текущая скорость. Работает только с продольным управлением sunnypilot: со штатным ACC уставку выбирает машина.</translation></message>
     <message><source>km/h</source><translation>км/ч</translation></message>

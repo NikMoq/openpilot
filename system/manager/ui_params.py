@@ -27,3 +27,17 @@ def clear_all_keeping_ui_params(params, flag, keys=UI_ONLY_PARAMS) -> None:
       f.flush()
       os.fsync(f.fileno())
     os.replace(tmp, path)
+
+
+# Requests, not settings: their compiled-in default must never be written. Download index 0 is a real
+# model, so writing it replaced the chosen driving model on every start.
+REQUEST_PARAMS = (b"ModelManager_DownloadIndex",)
+
+
+def write_defaults(params) -> None:
+  for key in params.all_keys():
+    if (key if isinstance(key, bytes) else key.encode()) in REQUEST_PARAMS:
+      continue
+    default_value = params.get_default_value(key)
+    if default_value is not None and params.get(key) is None:
+      params.put(key, default_value)

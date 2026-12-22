@@ -90,6 +90,7 @@ protected:
   ButtonParamControl *long_personality_setting;
 #ifdef SUNNYPILOT
   OptionControlSP *initial_cruise_speed = nullptr;
+  bool own_cruise_speed = false;
   void updateInitialCruiseSpeed();
 #endif
 
