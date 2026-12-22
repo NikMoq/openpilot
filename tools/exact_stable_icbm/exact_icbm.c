@@ -67,7 +67,7 @@ typedef struct {
   CANPacket_t expected_release;
   uint32_t native_us,native_raw;
   uint8_t native_counter;
-  bool initialized,have_native,stream_seen,wait_return;
+  bool initialized,have_native,stream_seen,wait_return,awv_active;
 } extension_state;
 static extension_state extension;
 _Static_assert(sizeof(extension_state)<=1024,"extension state budget");
@@ -138,8 +138,47 @@ static gra_send_status enqueue(void *unused,const CANPacket_t *p,uint8_t destina
 typedef struct {uint32_t magic,addr;} lead_block_t;
 static const volatile lead_block_t lead_block __attribute__((used,aligned(4),section(".rodata.lead_block")))={0x4B42444CU,0U};
 
+/* openpilot longitudinal (safety param 1): the radar must stay in ACC standby, its emergency braking stays alive.
+ * It hears the driver's buttons and the engine/brake ACC status, so it engages by itself, drops out and then takes
+ * "engine cruise active while I am in standby" for a fault (22.12.2026: 0.43 s after our engagement). Its copies of
+ * the native frames are therefore those of an ordinary drive with ACC on but not engaged. The car bus is untouched.
+ * The brake status is not masked while the radar itself requests emergency braking or prefill (AWV). */
+static void long_radar_view(CANPacket_t *p) {
+  if(p->fd || p->extended || p->rejected || p->returned)return;
+  if(p->addr==0x38AU && p->data_len_code==4U) {
+    if(p->data[0]!=(uint8_t)(p->data[1]^p->data[2]^p->data[3]))return;
+    p->data[1]&=(uint8_t)~0x3CU;                     /* GRA_Down/Up_kurz/lang; the main switch and cancel stay */
+    p->data[2]&=(uint8_t)~0x03U;                     /* GRA_Neu_Setzen, GRA_Recall */
+    p->data[3]&=(uint8_t)~0x03U;                     /* GRA_Tip_Down/Up */
+    p->data[0]=(uint8_t)(p->data[1]^p->data[2]^p->data[3]);
+  } else if(p->addr==0x288U && p->data_len_code==8U) {
+    if((p->data[2]&0xC0U)==0xC0U)return;             /* MO2_Sta_GRA 3: a real engine fault is shown as it is */
+    p->data[2]&=0x3FU;
+  } else if(p->addr==0x380U && p->data_len_code==8U) {
+    p->data[4]|=0x20U;                               /* Motor_3 bit 37: 0 only while the engine follows ACC */
+  } else if(p->addr==0x1ACU && p->data_len_code==8U) {
+    uint8_t sum=0;
+    if(extension.awv_active)return;
+    for(unsigned i=0;i<8U;i++)sum^=p->data[i];
+    if(sum!=0U)return;
+    p->data[0]^=(uint8_t)((p->data[1]&0x10U)^(p->data[5]&0x80U));
+    p->data[1]&=(uint8_t)~0x10U;                     /* BR8_Sta_ACC_Anf */
+    p->data[5]&=0x7FU;                               /* BR8_StaBrSyst */
+  } else {
+    return;
+  }
+  (void)gra_packet_checksum(p);
+}
+
 void exact_icbm_forward(CANPacket_t *p,uint8_t destination,bool skip) {
   if(destination==2U && p->bus==0U && !p->extended && lead_block.addr!=0U && p->addr==lead_block.addr)return;
+  if(p->bus==2U && p->addr==0x366U && p->data_len_code==8U && !p->extended)
+    extension.awv_active=(p->data[2]&0xC3U)!=0U || (p->data[4]&0x01U)!=0U || (p->data[6]&0x10U)!=0U;
+  if(skip && destination==2U && p->bus==0U && HALF(ORIG_MODE)==21U && HALF(ORIG_PARAM)==1U) {
+    CANPacket_t copy=*p;
+    long_radar_view(&copy);
+    original_send(&copy,destination,skip);return;
+  }
   /* Only this native forwarding call is intercepted. Other traffic passes
    * directly to the unchanged original entry without extension locking. */
   if(!skip || destination!=2U || p->bus!=0U || p->addr!=0x38AU) {original_send(p,destination,skip);return;}

@@ -2,17 +2,17 @@
   "schema": 1,
   "status": "ICBM_V2_HOLD_LEAD_FRAME_OFFLINE_SIGNED_EMULATED_PENDING_VEHICLE",
   "panda_version": "original-stable-3b91794+ICBM-v2-hold+PQ1000-stock-override+lead-frame-0x631",
-  "unsigned_sha256": "8ac9bb0bc678e4c233776c3ecfa2d878ceb4a9f00b77671856df9622ac503741",
+  "unsigned_sha256": "b4b295dd8df1f585d4554bf16e0bd0c10e4b01cfa15d5b73c14120e7d41c76de",
   "pairing_10nm": {
-    "framed_payload_sha256": "e595a6a79df7a7d56b5f8065aec9d66ccb50bdce3d69c4b7d42e0de6a2206ac7",
-    "changes": "VW PQ limits object: 0x8B1C max_torque 300->1000, 0x8B40 max_rate_down 10->33, 0x8B50 driver_torque_multiplier 3->10; plus the lead target frame: VW PQ stock TX table copied after the image with {0x631 mLicht_2, bus 2, 4 bytes, no relay check} (config 0x8890 -> 5 entries) and the module LDBK marker = 0x631 (native 0x631 not forwarded bus 0 -> 2); the VW PQ long TX table copied the same way with the same fifth entry (config 0x887C -> 5 entries), so the radar keeps getting 0x631 with openpilot longitudinal; nothing else; debug-key signature; unsigned_sha256 above is the ICBM base raw image",
+    "framed_payload_sha256": "ddbaca80fbb09a1261e615a2ea8f1b72af6b04cd4b2b7eb597055d4066c598a9",
+    "changes": "VW PQ limits object: 0x8B1C max_torque 300->1000, 0x8B40 max_rate_down 10->33, 0x8B50 driver_torque_multiplier 3->10; plus the lead target frame: VW PQ stock TX table copied after the image with {0x631 mLicht_2, bus 2, 4 bytes, no relay check} (config 0x8890 -> 5 entries) and the module LDBK marker = 0x631 (native 0x631 not forwarded bus 0 -> 2); the VW PQ long TX table copied the same way with the same fifth entry (config 0x887C -> 5 entries), so the radar keeps getting 0x631 with openpilot longitudinal; the module also masks the driver's cruise buttons and the engine/brake ACC status in the radar's copy with openpilot longitudinal (safety param 1); nothing else; debug-key signature; unsigned_sha256 above is the ICBM base raw image",
     "builder": "tools/exact_stable_icbm/sign_release.py (pq1000_lead_long, lead frame ID 0x631)"
   },
   "files": {
-    "panda/board/obj/panda.bin.signed": "cc5126b9d14cc97219492a3dba202650332305293f0b8b1da2519adfd156f65d",
+    "panda/board/obj/panda.bin.signed": "edbd6dcc317ce979966959238199baaff39152fa2e20e266268fa53d8755ff0b",
     "selfdrive/pandad/pandad": "77dbdb5ae24d79c3fd08498b4a0f43fb267c0ccdd534bb4fe8e6021489ca6656"
   },
-  "panda_signature_hex": "3ccddf6d7534cf7e4763ea47d2e6b58850c3b4adeb5e2c92d259cdabd8bb341266bd2b029dda9afbe10e814f1f32bc9b403287bdbf3e2a6d4821095dbbc0e62c1c31668a0823a6d90357769645a353c5033eba29c00ee98558e68db7e9491353b09154d2ee17a50dc86291a7742dfefdef3b03d2e64df98aeac61567833ce588",
+  "panda_signature_hex": "83922d26476bec99a8e03c086006f6df500a92758da850c712ea0522a051ccfc708d276561b86b6b78bdc3c946a687b69de200bcd2d7b5b87f93e89f290167386c0dfe6973ff918b8bfea2dba67323aaf9972c403875a5bed4ce773ca2f07b75d0ae5ab5d6a00adf98fd8b3921608b4c779663653906b9f5392ba8e91b5bdf24",
   "params_pyx_sha256": "4b3455b5f3375df88fac47647be40c571186204d7563cbb74964b5182aa7153f",
   "exact_stable_base": {
     "commit": "3b9179406c4a43319af3383157fc83e1098cba4d",
@@ -21,7 +21,7 @@
     "preservation": "Original steering, MADS, safety, queues and ordinary USB retained; only ICBM hooks and required signed framing differ"
   },
   "extension": {
-    "module_bytes": 2628,
+    "module_bytes": 3000,
     "state_bytes": 68,
     "original_hook_changed_bytes": 14,
     "original_hook_span_bytes": 16
@@ -31,7 +31,7 @@
     "can": 4,
     "can_health": 5
   },
-  "validation": "Rebuilt v1 sources reproduce 0523b018 and both shipped signed images byte for byte; v2 ARM emulation (hold_emulation.py) PASS: short 7 frames at 20/30 ms, holds 0.68-0.69 s, driver/brake abort, bad requests ignored; native pandad protocol and bridge harness PASS; physical ECU answer unverified; lead_emulation.py PASS 12/12 (0x631 out on bus 2 only, 4 bytes; native 0x631 not forwarded 0 -> 2, other traffic and GRA still are; no relay malfunction)",
+  "validation": "Rebuilt v1 sources reproduce 0523b018 and both shipped signed images byte for byte; v2 ARM emulation (hold_emulation.py) PASS: short 7 frames at 20/30 ms, holds 0.68-0.69 s, driver/brake abort, bad requests ignored; native pandad protocol and bridge harness PASS; physical ECU answer unverified; lead_emulation.py PASS 12/12 (0x631 out on bus 2 only, 4 bytes; native 0x631 not forwarded 0 -> 2, other traffic and GRA still are; no relay malfunction); long_radar_emulation.py PASS 26/26 (radar kept in ACC standby in param 1, param 0 and the car bus unchanged, AWV untouched)",
   "observed_hardware": "comma3 dos/F4; extension placement supported by same-device prior live memory evidence",
   "icbm_protocol": "ICBM v2: A9 high index byte = UP/DOWN hold in 10 ms (<=1.5 s, by time); status version 2; short press 7 frames / 300 ms (was 200 ms: 30 ms GRA period timed every press out after 6)"
 }

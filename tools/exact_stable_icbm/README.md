@@ -58,6 +58,16 @@ bytes, SHA-256 `8666ff8bd0644d49c83cd78eb6071ac4b6d5195984491a4b07e42cae9b1ee768
 GCC input source/path differences may change ELF metadata; the module BIN
 and complete prototype body are the reproducibility targets.
 
+## Radar view with openpilot longitudinal
+
+With safety param 1 the stock radar must stay in ACC standby. Before this it heard SET, engaged by itself, dropped
+out, and 0.43 s after openpilot's engagement took "engine cruise active in standby" for a fault (22.12.2026).
+In the frames forwarded bus 0 -> 2 the module now clears the SET/RES/+/- buttons (0x38A), MO2_Sta_GRA 1/2 (0x288),
+BR8_Sta_ACC_Anf and BR8_StaBrSyst (0x1AC, not while the radar's AWV requests braking) and sets Motor_3 bit 37 (0x380).
+In 23 recordings of the stock ACC these four status bits are the ones that separate ACC from ordinary driving
+and from braking by the driver. Param 0 and the car bus are unchanged. `long_radar_emulation.py <image>` checks it.
+Prototype 60552 bytes, SHA-256 `b4b295dd8df1f585d4554bf16e0bd0c10e4b01cfa15d5b73c14120e7d41c76de`.
+
 ## Signing and emulation
 
 `sign_release.py <prototype.unsigned.bin> <debug key> <debug.pub> <out>` frames
