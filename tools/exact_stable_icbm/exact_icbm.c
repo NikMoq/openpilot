@@ -68,6 +68,9 @@ typedef struct {
   uint32_t native_us,native_raw;
   uint8_t native_counter;
   bool initialized,have_native,stream_seen,wait_return,awv_active;
+  bool radar_seen,radar_was_active,rearm_pressing,rearm_waiting;
+  uint8_t radar_status,engine_cruise,rearm_tries;
+  uint32_t radar_us,rearm_us;
 } extension_state;
 static extension_state extension;
 _Static_assert(sizeof(extension_state)<=1024,"extension state budget");
@@ -143,8 +146,79 @@ static const volatile lead_block_t lead_block __attribute__((used,aligned(4),sec
  * "engine cruise active while I am in standby" for a fault (22.12.2026: 0.43 s after our engagement). Its copies of
  * the native frames are therefore those of an ordinary drive with ACC on but not engaged. The car bus is untouched.
  * The brake status is not masked while the radar itself requests emergency braking or prefill (AWV). */
+/* Safety param 3: the radar runs its own ACC next to openpilot (its ACC frames still never reach the car).
+ * It hears the driver's buttons. While it is active it sees the real engine and brakes: openpilot's request makes the
+ * engine report an active cruise, which the radar waits for (0.42 s, 0.01-0.17 s with the stock ACC). While it is in
+ * standby it gets the same view as with param 1, so an engaged openpilot is never a fault for it.
+ * When the driver presses the gas openpilot withdraws its request; the stock car shows "overridden" then, so does this.
+ * The radar leaves 3 s after a stop: once the car drives again RES is pressed for it, on bus 2 only. */
+#define RADAR_STALE_US 100000U
+#define REARM_WAIT_US 1000000U
+#define REARM_PRESS_US 160000U
+#define REARM_PAUSE_US 5000000U
+#define REARM_TRIES 3U
+
+static bool radar_is(uint8_t status) {
+  return extension.radar_seen && extension.radar_status==status && MICROSECONDS-extension.radar_us<=RADAR_STALE_US;
+}
+
+static bool gas_override(void) {
+  return extension.engine_cruise==0U && BYTE(ORIG_GAS)!=0U && BYTE(ORIG_CONTROLS)!=0U;
+}
+
+static void gra_sum(CANPacket_t *p) {p->data[0]=(uint8_t)(p->data[1]^p->data[2]^p->data[3]);}
+
+static void rearm_radar(CANPacket_t *p) {
+  uint32_t now=MICROSECONDS;
+  bool buttons=(p->data[1]&0x3EU)!=0U || (p->data[2]&0x03U)!=0U || (p->data[3]&0x0FU)!=0U || (p->data[1]&0x01U)==0U;
+  if(p->data[0]!=(uint8_t)(p->data[1]^p->data[2]^p->data[3]))return;
+  if(radar_is(1U)) {extension.radar_was_active=true;extension.rearm_tries=0U;extension.rearm_pressing=false;extension.rearm_waiting=false;return;}
+  if(!radar_is(2U) || !extension.radar_was_active || buttons || extension.engine_cruise!=1U || BYTE(ORIG_CONTROLS)==0U ||
+     BYTE(ORIG_BRAKE)!=0U || BYTE(ORIG_MOVING)==0U || extension.rearm_tries>=REARM_TRIES) {
+    extension.rearm_pressing=false;extension.rearm_waiting=false;return;
+  }
+  if(extension.rearm_pressing) {
+    if(now-extension.rearm_us<REARM_PRESS_US) {p->data[2]|=0x02U;gra_sum(p);(void)gra_packet_checksum(p);}
+    else {extension.rearm_pressing=false;extension.rearm_waiting=true;extension.rearm_us=now;}
+    return;
+  }
+  if(!extension.rearm_waiting) {extension.rearm_waiting=true;extension.rearm_us=now;return;}
+  if(now-extension.rearm_us>=(extension.rearm_tries==0U?REARM_WAIT_US:REARM_PAUSE_US)) {
+    extension.rearm_tries++;extension.rearm_waiting=false;extension.rearm_pressing=true;extension.rearm_us=now;
+    p->data[2]|=0x02U;gra_sum(p);(void)gra_packet_checksum(p);
+  }
+}
+
+/* Every received frame, before the unchanged original safety_rx_hook. Reads only. */
+uint32_t exact_icbm_rx(const CANPacket_t *p) {
+  if(!p->extended && !p->returned && !p->rejected && p->data_len_code==8U) {
+    if(p->bus==2U && p->addr==0x368U) {
+      uint8_t sum=0;
+      for(unsigned i=0;i<8U;i++)sum^=p->data[i];
+      if(sum==0U) {extension.radar_status=(uint8_t)((p->data[1]>>4)&3U);extension.radar_us=MICROSECONDS;extension.radar_seen=true;}
+    } else if(p->bus==0U && p->addr==0x288U) {
+      extension.engine_cruise=(uint8_t)(p->data[2]>>6);
+    }
+  }
+  return ((uint32_t (*)(const CANPacket_t *))(uintptr_t)0x08008E01U)(p);
+}
+
 static void long_radar_view(CANPacket_t *p) {
   if(p->fd || p->extended || p->rejected || p->returned)return;
+  if(HALF(ORIG_PARAM)==3U) {
+    if(p->addr==0x38AU) {
+      if(p->data_len_code==4U)rearm_radar(p);
+      return;
+    }
+    if(radar_is(1U)) {
+      if(!gas_override() || p->data_len_code!=8U)return;
+      if(p->addr==0x288U)p->data[2]=(uint8_t)((p->data[2]&0x3FU)|0x80U);   /* MO2_Sta_GRA 2: overridden by the driver */
+      else if(p->addr==0x380U)p->data[4]&=(uint8_t)~0x20U;
+      else return;
+      (void)gra_packet_checksum(p);
+      return;
+    }
+  }
   if(p->addr==0x38AU && p->data_len_code==4U) {
     if(p->data[0]!=(uint8_t)(p->data[1]^p->data[2]^p->data[3]))return;
     p->data[1]&=(uint8_t)~0x3CU;                     /* GRA_Down/Up_kurz/lang; the main switch and cancel stay */
@@ -174,7 +248,7 @@ void exact_icbm_forward(CANPacket_t *p,uint8_t destination,bool skip) {
   if(destination==2U && p->bus==0U && !p->extended && lead_block.addr!=0U && p->addr==lead_block.addr)return;
   if(p->bus==2U && p->addr==0x366U && p->data_len_code==8U && !p->extended)
     extension.awv_active=(p->data[2]&0xC3U)!=0U || (p->data[4]&0x01U)!=0U || (p->data[6]&0x10U)!=0U;
-  if(skip && destination==2U && p->bus==0U && HALF(ORIG_MODE)==21U && HALF(ORIG_PARAM)==1U) {
+  if(skip && destination==2U && p->bus==0U && HALF(ORIG_MODE)==21U && (HALF(ORIG_PARAM)==1U || HALF(ORIG_PARAM)==3U)) {
     CANPacket_t copy=*p;
     long_radar_view(&copy);
     original_send(&copy,destination,skip);return;

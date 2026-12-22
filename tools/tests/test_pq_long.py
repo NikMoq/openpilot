@@ -141,3 +141,21 @@ def test_radar_gap_step_is_read_in_standby(step):
     car.t += 10_000_000
     _, CS_SP = car.CI.update([(car.t, [(frame[0], bytes(frame[1]), frame[2])])])
   assert CS_SP.radarGapStep == step
+
+
+@pytest.mark.parametrize(("alpha_long", "enabled", "param"), [(True, True, 3), (True, False, 1), (False, True, 0)])
+def test_active_radar_only_on_request_and_with_openpilot_longitudinal(alpha_long, enabled, param):
+  from types import SimpleNamespace as NS
+  from opendbc.car.volkswagen.values import VolkswagenFlags, VolkswagenSafetyFlags
+  setup = load("sunnypilot/selfdrive/car/interfaces.py", "_initialize_active_radar",
+               {"structs": structs, "VolkswagenFlags": VolkswagenFlags, "VolkswagenSafetyFlags": VolkswagenSafetyFlags,
+                "cloudlog": NS(warning=lambda *_: None)})
+  CP = make(alpha_long).CP
+  setup(CP, enabled)
+  assert CP.safetyConfigs[-1].safetyParam == param
+
+
+def test_radar_running_its_own_acc_changes_nothing_for_the_car():
+  car = Car()
+  CS, accel, _ = car.step(adr=1, gra=1, accel=0.7)
+  assert not CS.accFaulted and accel == pytest.approx(0.7, abs=0.003)

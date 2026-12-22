@@ -4,10 +4,12 @@ Copyright (c) 2021-, Haibin Wen, sunnypilot, and a number of other contributors.
 This file is part of sunnypilot and is licensed under the MIT License.
 See the LICENSE.md file in the root directory for more details.
 """
+from pathlib import Path
 from typing import Any
 
 from opendbc.car import structs
 from opendbc.car.interfaces import CarInterfaceBase
+from opendbc.car.volkswagen.values import VolkswagenFlags, VolkswagenSafetyFlags
 from openpilot.common.params import Params
 from openpilot.common.swaglog import cloudlog
 from openpilot.sunnypilot.selfdrive.controls.lib.nnlc.helpers import get_nn_model_path
@@ -16,6 +18,9 @@ from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.helpers import set_
 import openpilot.system.sentry as sentry
 
 from sunnypilot.sunnylink.statsd import STATSLOGSP
+
+
+RADAR_ACTIVE_FILE = Path("/data/radar_active")  # trial mode, off by default
 
 
 def log_fingerprint(CP: structs.CarParams) -> None:
@@ -101,6 +106,13 @@ def _cleanup_unsupported_params(CP: structs.CarParams, CP_SP: structs.CarParamsS
   set_speed_limit_assist_availability(CP, CP_SP, params)
 
 
+def _initialize_active_radar(CP: structs.CarParams, enabled: bool) -> None:
+  """PQ with openpilot longitudinal: the stock radar runs its own ACC alongside. Its request is only recorded, never sent."""
+  if enabled and CP.brand == "volkswagen" and CP.flags & VolkswagenFlags.PQ and CP.openpilotLongitudinalControl:
+    CP.safetyConfigs[-1].safetyParam |= VolkswagenSafetyFlags.RADAR_ACTIVE.value
+    cloudlog.warning("stock radar ACC active alongside openpilot")
+
+
 def setup_interfaces(CI: CarInterfaceBase, params: Params = None) -> None:
   CP = CI.CP
   CP_SP = CI.CP_SP
@@ -110,6 +122,7 @@ def setup_interfaces(CI: CarInterfaceBase, params: Params = None) -> None:
   _initialize_intelligent_cruise_button_management(CP, CP_SP, params)
   _initialize_torque_lateral_control(CI, CP, enforce_torque, nnlc_enabled)
   _cleanup_unsupported_params(CP, CP_SP)
+  _initialize_active_radar(CP, RADAR_ACTIVE_FILE.exists())
 
   STATSLOGSP.raw('sunnypilot.car_params', CP.to_dict())
   # STATSLOGSP.raw('sunnypilot_params.car_params_sp', CP_SP.to_dict()) # https://github.com/sunnypilot/opendbc/pull/361

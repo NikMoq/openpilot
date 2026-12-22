@@ -35,7 +35,8 @@ def build(signed,module_path,output_dir):
   if tbh<0 or tbh&1 or tbh//2>65535:raise ValueError('TBH range')
   for site,label in ((0x0800B24E,'USB A9'),(0x0800B250,'USB AA')):
     patch(site,b'\x82\x02',struct.pack('<H',tbh//2),label)
-  for site,old,new,label in ((0x0800AE22,0x0800AC40,'exact_icbm_forward','native GRA forwarding'),
+  for site,old,new,label in ((0x0800AE36,0x08008E00,'exact_icbm_rx','every received frame, then original safety_rx_hook'),
+                             (0x0800AE22,0x0800AC40,'exact_icbm_forward','native GRA forwarding'),
                              (0x0800AB68,0x0800A6E4,'exact_icbm_checksum_observe','TXOK checksum and observer'),
                              (0x0800BFA6,0x0800BFC8,'exact_icbm_startup_veneer','extension init then original main')):
     patch(site,bl(site,old),bl(site,symbols[new]),label)

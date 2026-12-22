@@ -164,6 +164,7 @@ class WMI(StrEnum):
 
 class VolkswagenSafetyFlags(IntFlag):
   LONG_CONTROL = 1
+  RADAR_ACTIVE = 2  # PQ, only with LONG_CONTROL and our panda module: the stock radar runs its own ACC alongside
 
 
 class VolkswagenFlags(IntFlag):

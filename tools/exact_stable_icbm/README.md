@@ -68,6 +68,18 @@ In 23 recordings of the stock ACC these four status bits are the ones that separ
 and from braking by the driver. Param 0 and the car bus are unchanged. `long_radar_emulation.py <image>` checks it.
 Prototype 60552 bytes, SHA-256 `b4b295dd8df1f585d4554bf16e0bd0c10e4b01cfa15d5b73c14120e7d41c76de`.
 
+## The radar's own ACC next to openpilot (safety param 3, trial)
+
+A fourth callsite, `safety_rx_hook` in `can_rx` (0x0800AE36), lets the module read the radar's status (0x368 on bus 2,
+which is never forwarded) and the engine's; the original hook runs unchanged after it. The radar hears the buttons.
+While it is active it sees the real engine and brakes, while it is in standby the param 1 view above. In the 22.12
+recording it left after 0.42 s only because the engine did not confirm; the fault came later, from the engine
+reporting an active cruise to a radar in standby. On the gas it is shown "overridden", and after a stop (it leaves
+after 3 s) RES is pressed for it on bus 2 once the car drives. Its ACC frames still never reach the car.
+`active_radar_emulation.py <image>` checks it. Params 0 and 1: 63000 recorded frames forwarded exactly as before.
+Prototype 61208 bytes, SHA-256 `fa220a724bb5d8267472e4525ad5d1a62e5875c953c31fae3a86fa6e7ed3d66a`.
+On comma: `touch /data/radar_active` and a restart; without the file nothing changes.
+
 ## Signing and emulation
 
 `sign_release.py <prototype.unsigned.bin> <debug key> <debug.pub> <out>` frames
