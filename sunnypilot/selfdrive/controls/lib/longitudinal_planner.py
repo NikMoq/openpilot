@@ -13,6 +13,7 @@ from openpilot.selfdrive.car.cruise import V_CRUISE_MAX
 from openpilot.selfdrive.controls.lib.curve_speed import CurveSpeed
 from openpilot.sunnypilot.selfdrive.controls.lib.e2e_alerts_helper import E2EAlertsHelper
 from openpilot.sunnypilot.selfdrive.controls.lib.gap_closer import GapCloser
+from openpilot.sunnypilot.selfdrive.controls.lib.lead_launch import LeadLaunch
 from openpilot.sunnypilot.selfdrive.controls.lib.model_speed import ModelSpeedControl
 from openpilot.sunnypilot.selfdrive.controls.lib.smart_cruise_control.smart_cruise_control import SmartCruiseControl
 from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.speed_limit_assist import LIMIT_MIN_ACC, SpeedLimitAssist
@@ -49,6 +50,7 @@ class LongitudinalPlannerSP:
     self.output_a_target = 0.
     self.stop_hold = StopHold()
     self.gap_closer = GapCloser()
+    self.lead_launch = LeadLaunch()
     self.openpilot_longitudinal = CP.openpilotLongitudinalControl
     self.camera = self.resolver.camera
     self.camera.maximum_driver_speed_mps = V_CRUISE_MAX * CV.KPH_TO_MS

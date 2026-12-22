@@ -75,6 +75,16 @@ def test_pulls_up_and_stops_close(gap, idle_push, vision):
   assert trace[-1][3] is None  # the usual hold is back
 
 
+def test_goes_on_at_creep_speed_without_stopping_first():
+  closer, outputs = GapCloser(DT), []
+  for i in range(20):
+    outputs.append(closer.update(True, cs(1.0), lead(7.0 - i * 0.05), 5))
+  assert outputs[0] is None and outputs[-1] is not None and closer.creeping
+  for v, gap, step in ((1.5, 7.0, 5), (1.0, 7.0, 2), (1.0, 2.8, 5), (1.0, 7.0, 0)):  # faster, near by radar, near by camera, no radar target
+    closer = GapCloser(DT)
+    assert all(closer.update(True, cs(v), lead(gap), step) is None for _ in range(20))
+
+
 def test_stays_when_already_close_or_blind():
   for gap, kw in ((3.5, {}), (8.0, dict(step=lambda g: 0)), (8.0, dict(vision=lambda g: 2.5))):
     assert all(row[3] is None for row in drive(gap, **kw))

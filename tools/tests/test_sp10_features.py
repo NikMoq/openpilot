@@ -280,6 +280,8 @@ def run_planner(monkeypatch, *, op_long, model_accel=0.0, model_stop=False, v_cr
   sm.update(extra or {})
   if extra:
     from openpilot.sunnypilot.selfdrive.controls.lib.gap_closer import GapCloser
+    from openpilot.sunnypilot.selfdrive.controls.lib.lead_launch import LeadLaunch
+    planner.lead_launch = LeadLaunch()
     planner.openpilot_longitudinal, planner.gap_closer, planner.source = True, GapCloser(), None
   for _ in range(frames):
     planner.update(sm)
@@ -294,6 +296,23 @@ def test_planner_runs_and_lets_the_model_brake(monkeypatch):
   slower_cruise = run_planner(monkeypatch, op_long=True, model_accel=1.0, v_cruise=60.)
   assert slower_cruise.aTarget < 0 and slower_cruise.longitudinalPlanSource == 'cruise'
   assert not slower_cruise.fcw and not slower_cruise.hasLead and slower_cruise.allowThrottle
+
+
+@pytest.mark.parametrize(("lead", "model_accel", "model_stop", "goes"), [
+  (dict(vLead=1.5, aLeadK=0.5), 0.2, False, True),
+  (dict(vLead=1.5, aLeadK=0.5), 0.2, True, False),     # the model holds the car: a red light, a pedestrian
+  (dict(vLead=1.5, aLeadK=0.5), -0.2, False, False),
+  (dict(vLead=1.5, aLeadK=-0.6), 0.2, False, False)])
+def test_planner_drives_off_with_the_car_ahead(monkeypatch, lead, model_accel, model_stop, goes):
+  plan = run_planner(monkeypatch, op_long=True, model_accel=model_accel, model_stop=model_stop, extra=dict(
+    carState=car.CarState.new_message(vEgo=0., standstill=True, vCruise=40.),
+    radarState=log.RadarState.new_message(leadOne=dict(status=True, dRel=3.2, modelProb=0.99, **lead)),
+    carControl=car.CarControl.new_message(longActive=True),
+    carStateSP=custom.CarStateSP.new_message(radarGapStep=2)), frames=300)
+  if goes:
+    assert plan.aTarget > 0.7 and not plan.shouldStop
+  else:
+    assert plan.aTarget < 0.5
 
 
 def test_planner_pulls_up_to_a_stopped_car(monkeypatch):

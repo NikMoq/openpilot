@@ -75,6 +75,12 @@ def get_jerk_factor(personality=log.LongitudinalPersonality.standard):
     raise NotImplementedError("Longitudinal personality not supported")
 
 
+# Smoother braking at town crawl speed. Above it the sharper setting stays: in replays of the 22.12.2026 drives a smoother
+# one left up to 3 m less to the car ahead at 35-70 km/h, and only 0.2-0.3 m less below 25 km/h.
+def get_low_speed_jerk_factor(v_ego):
+  return float(np.interp(v_ego, [6.0, 10.0], [1.0, 0.0]))
+
+
 # openpilot 1.0 values: with 0.5 s the planner left too little room and the driver had to brake (22.12.2026 replays)
 def get_T_FOLLOW(personality=log.LongitudinalPersonality.standard):
   if personality==log.LongitudinalPersonality.relaxed:
@@ -278,8 +284,8 @@ class LongitudinalMpc:
     for i in range(N):
       self.solver.cost_set(i, 'Zl', Zl)
 
-  def set_weights(self, prev_accel_constraint=True, personality=log.LongitudinalPersonality.standard):
-    jerk_factor = get_jerk_factor(personality)
+  def set_weights(self, prev_accel_constraint=True, personality=log.LongitudinalPersonality.standard, v_ego=np.inf):
+    jerk_factor = max(get_jerk_factor(personality), get_low_speed_jerk_factor(v_ego))
     a_change_cost = A_CHANGE_COST if prev_accel_constraint else 0
     cost_weights = [X_EGO_OBSTACLE_COST, X_EGO_COST, V_EGO_COST, A_EGO_COST, jerk_factor * a_change_cost, jerk_factor * J_EGO_COST]
     constraint_cost_weights = [LIMIT_COST, LIMIT_COST, LIMIT_COST, DANGER_ZONE_COST]

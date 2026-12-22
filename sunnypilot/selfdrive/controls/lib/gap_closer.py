@@ -9,6 +9,8 @@ from openpilot.common.realtime import DT_MDL
 
 NEAR_STEP = 2            # close enough: stop here
 WAIT_T = 1.0             # s both cars stand still and the gap stays large before pulling up
+ROLL_V = 1.2             # m/s still rolling to a halt behind a stopped car: go on at creep speed instead of stopping first
+ROLL_WAIT_T = 0.3        # s
 MIN_VISION_GAP = 2.2     # m by the camera, whatever the radar says
 START_VISION_GAP = 3.0
 MIN_LEAD_PROB = 0.9
@@ -59,10 +61,10 @@ class GapCloser:
       return STOP_ACCEL if self.braking else None
 
     if not self.creeping:
-      ready = (CS.standstill and self._lead_ok(lead, step) and step > NEAR_STEP and
+      ready = ((CS.standstill or CS.vEgo < ROLL_V) and self._lead_ok(lead, step) and step > NEAR_STEP and
                lead.dRel > START_VISION_GAP and not self.stuck_step)
       self.wait = self.wait + self.dt if ready else 0.0
-      if self.wait < WAIT_T:
+      if self.wait < (WAIT_T if CS.standstill else ROLL_WAIT_T):
         return None
       self.reset()
       self.creeping = True

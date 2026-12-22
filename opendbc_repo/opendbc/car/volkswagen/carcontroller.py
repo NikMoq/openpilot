@@ -8,6 +8,7 @@ from opendbc.car.interfaces import CarControllerBase
 from opendbc.car.volkswagen import mqbcan, pqcan
 from opendbc.car.volkswagen.values import CanBus, CarControllerParams, VolkswagenFlags
 from opendbc.sunnypilot.car.volkswagen.icbm import IntelligentCruiseButtonManagementInterface
+from opendbc.sunnypilot.car.volkswagen.pq_acc_request import PQAccRequest
 from opendbc.sunnypilot.car.volkswagen.pq_brake_response import compensate_brake
 from opendbc.sunnypilot.car.volkswagen.pq_button_model import BUTTON_ID, HOLD_FIRMWARE_VERSION, PQButtonModel, hold_ten_ms
 from opendbc.sunnypilot.car.volkswagen.pq_icbm_coordinator import PQICBMCoordinator, StockFeedback
@@ -37,6 +38,7 @@ class CarController(CarControllerBase, IntelligentCruiseButtonManagementInterfac
     CarControllerBase.__init__(self, dbc_names, CP, CP_SP)
     IntelligentCruiseButtonManagementInterface.__init__(self, CP, CP_SP)
     self.CCP = CarControllerParams(CP)
+    self.pq_acc_request = PQAccRequest(self.CCP.ACC_CONTROL_STEP * DT_CTRL)
     self.CAN = CanBus(CP)
     self.CCS = pqcan if CP.flags & VolkswagenFlags.PQ else mqbcan
     self.packer_pt = CANPacker(dbc_names[Bus.pt])
@@ -160,12 +162,16 @@ class CarController(CarControllerBase, IntelligentCruiseButtonManagementInterfac
         acc_control = self.CCS.acc_control_value(CS.out.cruiseState.available, CS.out.accFaulted, CC.longActive)
         requested = compensate_brake(actuators.accel, CS.out.vEgo) if self.CP.flags & VolkswagenFlags.PQ else actuators.accel
         accel = float(np.clip(requested, self.CCP.ACCEL_MIN, self.CCP.ACCEL_MAX) if CC.longActive else 0)
+        stopping = actuators.longControlState == LongCtrlState.stopping
+        acc_shape = {}
+        if self.CP.flags & VolkswagenFlags.PQ:
+          accel, tolerance, jerk = self.pq_acc_request.update(accel, stopping and CC.longActive, CS.out.standstill)
+          acc_shape = {"tolerance": tolerance, "jerk": jerk}
         if CS.out.stockAeb:
           accel = min(accel, 0.)  # the radar is braking for an emergency
-        stopping = actuators.longControlState == LongCtrlState.stopping
         starting = actuators.longControlState == LongCtrlState.pid and (CS.esp_hold_confirmation or CS.out.vEgo < self.CP.vEgoStopping)
         can_sends.extend(self.CCS.create_acc_accel_control(self.packer_pt, self.CAN.pt, CS.acc_type, CC.longActive, accel,
-                                                           acc_control, stopping, starting, CS.esp_hold_confirmation))
+                                                           acc_control, stopping, starting, CS.esp_hold_confirmation, **acc_shape))
 
       #if self.aeb_available:
       #  if self.frame % self.CCP.AEB_CONTROL_STEP == 0:

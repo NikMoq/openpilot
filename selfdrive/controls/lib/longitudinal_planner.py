@@ -90,7 +90,7 @@ class LongitudinalPlanner(LongitudinalPlannerSP):
     v_cruise, self.output_a_target = LongitudinalPlannerSP.update_targets(self, sm, self.v_desired_filter.x, self.output_a_target, v_cruise)
     a_cruise_min = self.camera_accel_min(v_ego, a_cruise_min)
 
-    self.mpc.set_weights(prev_accel_constraint, personality=personality)
+    self.mpc.set_weights(prev_accel_constraint, personality=personality, v_ego=v_ego if self.CP.openpilotLongitudinalControl else np.inf)
     if self.CP.openpilotLongitudinalControl:
       self.mpc.set_cur_state(self.v_desired_filter.x, self.output_a_target)
       self.mpc.update(sm['modelV2'], sm['radarState'], personality=personality)
@@ -137,7 +137,18 @@ class LongitudinalPlanner(LongitudinalPlannerSP):
       output_a_target = min(pull_up, output_a_target) if self.gap_closer.braking else pull_up
       self.mpc.source = LongitudinalPlanSource.lead0
 
-    self.output_should_stop = pull_up is None and any(should_stop for _, _, should_stop in candidates)
+    # the car ahead drives off: go with it instead of waiting for the planner's own standing distance
+    launch = None
+    if self.openpilot_longitudinal:
+      launch = self.lead_launch.update(self.pull_up_allowed(sm, reset_state) and pull_up is None and
+                                       not (cruise_should_stop or output_should_stop_e2e), sm['carState'],
+                                       sm['radarState'].leadOne, output_a_target,
+                                       min(self.a_cruise, sm['modelV2'].action.desiredAcceleration))
+    if launch is not None:
+      output_a_target = min(launch, self.a_cruise)
+      self.mpc.source = LongitudinalPlanSource.lead0
+
+    self.output_should_stop = pull_up is None and launch is None and any(should_stop for _, _, should_stop in candidates)
     self.output_a_target = np.clip(output_a_target, ACCEL_MIN, ACCEL_MAX)
 
     self.v_desired_filter.x = self.v_desired_filter.x + self.dt * (self.output_a_target + a_prev) / 2.0
