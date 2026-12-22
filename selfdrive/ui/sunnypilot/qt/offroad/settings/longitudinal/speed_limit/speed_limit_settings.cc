@@ -345,7 +345,8 @@ void SpeedLimitSettings::refresh() {
     bool sla_disallow_in_release = CP.getBrand() == "tesla" && is_release;
     bool sla_always_disallow = CP.getBrand() == "rivian";
     sla_available = (has_longitudinal_control || has_icbm) && !sla_disallow_in_release && !sla_always_disallow;
-    speed_camera_control_available = has_icbm && sla_available;
+    bool has_camera_long = has_longitudinal_control && !CP.getPcmCruise() && CP_SP.getIntelligentCruiseButtonManagementAvailable();
+    speed_camera_control_available = (has_icbm || has_camera_long) && sla_available;
 
     if (!sla_available && speed_limit_mode_param == SpeedLimitMode::ASSIST) {
       params.put("SpeedLimitMode", std::to_string(static_cast<int>(SpeedLimitMode::WARNING)));

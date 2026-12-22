@@ -14,12 +14,14 @@ from openpilot.selfdrive.controls.lib.curve_speed import CurveSpeed
 from openpilot.sunnypilot.selfdrive.controls.lib.e2e_alerts_helper import E2EAlertsHelper
 from openpilot.sunnypilot.selfdrive.controls.lib.model_speed import ModelSpeedControl
 from openpilot.sunnypilot.selfdrive.controls.lib.smart_cruise_control.smart_cruise_control import SmartCruiseControl
-from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.speed_limit_assist import SpeedLimitAssist
+from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.speed_limit_assist import LIMIT_MIN_ACC, SpeedLimitAssist
 from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.speed_limit_resolver import SpeedLimitResolver
 from openpilot.sunnypilot.selfdrive.controls.lib.stop_hold import StopHold
 from openpilot.sunnypilot.selfdrive.selfdrived.events import EventsSP
 
 LongitudinalPlanSource = custom.LongitudinalPlanSP.LongitudinalPlanSource
+
+CAMERA_BRAKE_MARGIN = 50.  # m before the camera to be at its speed already: the distance is updated once a second
 
 
 class NoCurveSpeed:
@@ -32,6 +34,7 @@ class NoCurveSpeed:
 
 class LongitudinalPlannerSP:
   dt: float
+  openpilot_longitudinal = False
 
   def __init__(self, CP: structs.CarParams, CP_SP: structs.CarParamsSP, mpc):
     self.events_sp = EventsSP()
@@ -47,9 +50,12 @@ class LongitudinalPlannerSP:
     self.openpilot_longitudinal = CP.openpilotLongitudinalControl
     self.camera = self.resolver.camera
     self.camera.maximum_driver_speed_mps = V_CRUISE_MAX * CV.KPH_TO_MS
-    self.camera_compatible = (CP_SP.intelligentCruiseButtonManagementAvailable and not CP_SP.pcmCruiseSpeed and
-                              not CP.openpilotLongitudinalControl)
-    self.model_speed = ModelSpeedControl(self.camera_compatible)
+    icbm = (CP_SP.intelligentCruiseButtonManagementAvailable and not CP_SP.pcmCruiseSpeed and
+            not CP.openpilotLongitudinalControl)
+    # camera slowdown goes through the cruise buttons with the stock ACC and straight to the planner with our longitudinal
+    self.camera_compatible = icbm or (CP_SP.intelligentCruiseButtonManagementAvailable and
+                                      CP.openpilotLongitudinalControl and not CP.pcmCruise)
+    self.model_speed = ModelSpeedControl(icbm)
 
   # LongitudinalPlanner assigns this every frame: a release shorter than the debounce keeps the stop
   @property
@@ -99,6 +105,15 @@ class LongitudinalPlannerSP:
 
     return self.output_v_target, self.output_a_target
 
+  def camera_accel_min(self, v_ego: float, a_min: float) -> float:
+    """Braking limit of the cruise law: with our longitudinal, enough to be at the camera's speed before the camera."""
+    if not (self.openpilot_longitudinal and self.source == LongitudinalPlanSource.speedLimitAssist and
+            self.camera.output.automatic and self.camera.output.countdown_valid):
+      return a_min
+    distance = max(self.resolver.distance - CAMERA_BRAKE_MARGIN, 1.)
+    accel = (self.output_v_target ** 2 - v_ego ** 2) / (2. * distance)
+    return min(a_min, max(accel, LIMIT_MIN_ACC))
+
   def _update_curve_speed(self) -> None:
     # with Smart Cruise Control vision on, curve slowdown is its job, not the planner's e2e curve offset
     scc_curves = self.scc.vision.enabled and self.openpilot_longitudinal
@@ -127,7 +142,7 @@ class LongitudinalPlannerSP:
     camera_control.state = {"IDLE": "inactive", "APPROACHING": "approaching", "ACTIVE": "active",
                             "DRIVER_OVERRIDE": "driverOverride", "PASSED": "passed"}[self.camera.output.state]
     camera_control.reason = self.camera.output.reason
-    if self.resolver.camera_target_below_minimum:
+    if self.resolver.camera_target_below_minimum and not self.openpilot_longitudinal:
       camera_control.reason += ":below_stock_acc_minimum"
     camera_control.manualTakeover = self.camera.output.manual
     camera_control.driverSetSpeed = sm['carState'].vCruise * CV.KPH_TO_MS

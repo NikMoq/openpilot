@@ -75,13 +75,14 @@ def get_jerk_factor(personality=log.LongitudinalPersonality.standard):
     raise NotImplementedError("Longitudinal personality not supported")
 
 
+# openpilot 1.0 values: with 0.5 s the planner left too little room and the driver had to brake (22.12.2026 replays)
 def get_T_FOLLOW(personality=log.LongitudinalPersonality.standard):
   if personality==log.LongitudinalPersonality.relaxed:
-    return 1.1
+    return 1.45
   elif personality==log.LongitudinalPersonality.standard:
-    return 0.8
+    return 1.45
   elif personality==log.LongitudinalPersonality.aggressive:
-    return 0.5
+    return 1.25
   else:
     raise NotImplementedError("Longitudinal personality not supported")
 

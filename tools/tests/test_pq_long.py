@@ -86,3 +86,48 @@ def test_stop_request():
   real = car.packer.make_can_msg
   car.packer.make_can_msg = lambda n, b, v: real(n, b, {**v, "ACS_Typ_ACC": 1} if n == "ACC_System" else v)
   assert car.step(accel=-2.0, state="stopping")[2] >> 38 & 1 == 1
+
+
+@pytest.mark.parametrize(("accel", "kph", "sent"), [(-1., 0, -1.), (-2., 0, -2.), (-1., 30, -1.), (-1., 40, -1.1), (-1., 90, -1.2),
+                                                    (-3.4, 90, -3.5), (1., 90, 1.), (0., 90, 0.)])
+def test_braking_makes_up_for_the_weak_response_above_40(accel, kph, sent):
+  from opendbc.sunnypilot.car.volkswagen.pq_brake_response import compensate_brake
+  assert max(compensate_brake(accel, kph / 3.6), -3.5) == pytest.approx(sent)
+
+
+def test_brake_compensation_reaches_the_acc_frame(monkeypatch):
+  import opendbc.car.volkswagen.carcontroller as controller
+  monkeypatch.setattr(controller, "compensate_brake", lambda accel, v: accel * 1.2)
+  assert Car().step(accel=-1.0)[1] == pytest.approx(-1.2, abs=0.003)
+
+
+def load(path, name, namespace):
+  """One function out of a module that needs the device to import."""
+  import ast
+  source = (ROOT / path).read_text(encoding="utf-8")
+  nodes = [n for n in ast.parse(source).body if getattr(n, "name", None) == name or
+           (isinstance(n, ast.Assign) and getattr(n.targets[0], "id", None) == "LONGITUDINAL_SERVICES")]
+  exec(compile(ast.Module(body=nodes, type_ignores=[]), path, "exec"), namespace)
+  return namespace[name]
+
+
+def test_dead_planner_radar_or_model_disables_our_longitudinal():
+  from types import SimpleNamespace as NS
+  lost = load("selfdrive/selfdrived/selfdrived.py", "longitudinal_inputs_lost", {})
+  alive = dict.fromkeys(("longitudinalPlan", "radarState", "modelV2", "carControl", "alertDebug"), True)
+  sm = NS(all_alive=lambda services: all(alive[s] for s in services))
+  own, stock = NS(openpilotLongitudinalControl=True), NS(openpilotLongitudinalControl=False)
+  assert not lost(own, sm)
+  alive["alertDebug"] = False   # a service nobody needs for driving
+  assert not lost(own, sm)
+  for service in ("longitudinalPlan", "radarState", "modelV2", "carControl"):
+    alive[service] = False
+    assert lost(own, sm) and not lost(stock, sm)
+    alive[service] = True
+
+
+def test_following_distance_as_in_openpilot_1_0():
+  from types import SimpleNamespace as NS
+  names = NS(relaxed=2, standard=1, aggressive=0)
+  follow = load("selfdrive/controls/lib/longitudinal_mpc_lib/long_mpc.py", "get_T_FOLLOW", {"log": NS(LongitudinalPersonality=names)})
+  assert [follow(p) for p in (0, 1, 2)] == [1.25, 1.45, 1.45]

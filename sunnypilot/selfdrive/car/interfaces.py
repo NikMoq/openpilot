@@ -84,8 +84,9 @@ def _cleanup_unsupported_params(CP: structs.CarParams, CP_SP: structs.CarParamsS
     params.remove("EnforceTorqueControl")
     params.remove("LateralJerkTorqueController")
 
-  if not CP_SP.intelligentCruiseButtonManagementAvailable or CP.openpilotLongitudinalControl:
-    cloudlog.warning("ICBM not available or openpilot Longitudinal Control enabled, cleaning up params")
+  # Kept with openpilot longitudinal, where both are inactive: they are the driver's choice for the stock ACC
+  if not CP_SP.intelligentCruiseButtonManagementAvailable:
+    cloudlog.warning("ICBM not available, cleaning up params")
     params.remove("IntelligentCruiseButtonManagement")
 
   if not CP.openpilotLongitudinalControl and CP_SP.pcmCruiseSpeed:
@@ -94,7 +95,7 @@ def _cleanup_unsupported_params(CP: structs.CarParams, CP_SP: structs.CarParamsS
     params.remove("SmartCruiseControlVision")
     params.remove("SmartCruiseControlMap")
 
-  if CP.openpilotLongitudinalControl or CP_SP.pcmCruiseSpeed:
+  if not CP.openpilotLongitudinalControl and CP_SP.pcmCruiseSpeed:
     params.remove("ModelSpeedControl")
 
   set_speed_limit_assist_availability(CP, CP_SP, params)

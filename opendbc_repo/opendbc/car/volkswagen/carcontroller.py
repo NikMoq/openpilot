@@ -8,9 +8,11 @@ from opendbc.car.interfaces import CarControllerBase
 from opendbc.car.volkswagen import mqbcan, pqcan
 from opendbc.car.volkswagen.values import CanBus, CarControllerParams, VolkswagenFlags
 from opendbc.sunnypilot.car.volkswagen.icbm import IntelligentCruiseButtonManagementInterface
+from opendbc.sunnypilot.car.volkswagen.pq_brake_response import compensate_brake
 from opendbc.sunnypilot.car.volkswagen.pq_button_model import BUTTON_ID, HOLD_FIRMWARE_VERSION, PQButtonModel, hold_ten_ms
 from opendbc.sunnypilot.car.volkswagen.pq_icbm_coordinator import PQICBMCoordinator, StockFeedback
 from opendbc.sunnypilot.car.volkswagen.pq_lead_frame import PQ_LEAD_FRAME_ADDR, PQLeadFrame
+from opendbc.sunnypilot.car.volkswagen.pq_low_speed_steer import limit_low_speed_torque
 
 VisualAlert = structs.CarControl.HUDControl.VisualAlert
 LongCtrlState = structs.CarControl.Actuators.LongControlState
@@ -119,6 +121,8 @@ class CarController(CarControllerBase, IntelligentCruiseButtonManagementInterfac
 
       if CC.latActive:
         new_torque = int(round(actuators.torque * self.CCP.STEER_MAX))
+        if self.CP.flags & VolkswagenFlags.PQ:
+          new_torque = limit_low_speed_torque(new_torque, CS.out.vEgo, CS.out.steeringRateDeg)
         apply_torque = apply_driver_steer_torque_limits(new_torque, self.apply_torque_last, CS.out.steeringTorque, self.CCP)
         self.hca_frame_timer_running += self.CCP.STEER_STEP
         if self.apply_torque_last == apply_torque:
@@ -154,7 +158,8 @@ class CarController(CarControllerBase, IntelligentCruiseButtonManagementInterfac
     if self.CP.openpilotLongitudinalControl:
       if self.frame % self.CCP.ACC_CONTROL_STEP == 0:
         acc_control = self.CCS.acc_control_value(CS.out.cruiseState.available, CS.out.accFaulted, CC.longActive)
-        accel = float(np.clip(actuators.accel, self.CCP.ACCEL_MIN, self.CCP.ACCEL_MAX) if CC.longActive else 0)
+        requested = compensate_brake(actuators.accel, CS.out.vEgo) if self.CP.flags & VolkswagenFlags.PQ else actuators.accel
+        accel = float(np.clip(requested, self.CCP.ACCEL_MIN, self.CCP.ACCEL_MAX) if CC.longActive else 0)
         if CS.out.stockAeb:
           accel = min(accel, 0.)  # the radar is braking for an emergency
         stopping = actuators.longControlState == LongCtrlState.stopping

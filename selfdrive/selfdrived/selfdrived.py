@@ -54,6 +54,12 @@ DM_ALERT_EVENTS = {
 }
 
 IGNORED_SAFETY_MODES = (SafetyModel.silent, SafetyModel.noOutput)
+LONGITUDINAL_SERVICES = ['longitudinalPlan', 'radarState', 'modelV2', 'carControl']
+
+
+def longitudinal_inputs_lost(CP, sm) -> bool:
+  """With openpilot longitudinal a dead planner, radar or model leaves the last gas or brake request in force."""
+  return CP.openpilotLongitudinalControl and not sm.all_alive(LONGITUDINAL_SERVICES)
 
 
 class SelfdriveD:
@@ -395,6 +401,10 @@ class SelfdriveD:
       self.events.add(EventName.canBusMissing)
     elif not CS.canValid:
       self.events.add(EventName.canError)
+
+    # commIssue below is switched off in this fork; the gas and brake must not outlive their source
+    if longitudinal_inputs_lost(self.CP, self.sm):
+      self.events.add(EventName.commIssue)
 
     # generic catch-all. ideally, a more specific event should be added above instead
     has_disable_events = self.events.contains(ET.NO_ENTRY) and (self.events.contains(ET.SOFT_DISABLE) or self.events.contains(ET.IMMEDIATE_DISABLE))

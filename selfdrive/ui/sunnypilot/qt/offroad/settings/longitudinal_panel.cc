@@ -151,12 +151,14 @@ void LongitudinalPanel::refresh(bool _offroad) {
     has_longitudinal_control = hasLongitudinalControl(CP);
     is_pcm_cruise = CP.getPcmCruise();
     has_icbm = hasIntelligentCruiseButtonManagement(CP_SP);
+    has_camera_long = has_longitudinal_control && !is_pcm_cruise && CP_SP.getIntelligentCruiseButtonManagementAvailable();
 
     if (CP_SP.getIntelligentCruiseButtonManagementAvailable() && !has_longitudinal_control) {
       intelligentCruiseButtonManagement->setEnabled(offroad);
       intelligentCruiseButtonManagement->setDescription(icbm_description);
     } else {
-      params.remove("IntelligentCruiseButtonManagement");
+      // The choice for the stock ACC survives while sunnypilot longitudinal is on
+      if (!has_longitudinal_control) params.remove("IntelligentCruiseButtonManagement");
       intelligentCruiseButtonManagement->setEnabled(false);
 
       const QString icbm_unavaialble = tr("Intelligent Cruise Button Management is currently unavailable on this platform.");
@@ -188,8 +190,8 @@ void LongitudinalPanel::refresh(bool _offroad) {
       SmartCruiseControlMap->setEnabled(false);
     }
 
-    if (!has_icbm) params.remove("ModelSpeedControl");
-    modelSpeedControl->setEnabled(has_icbm);
+    if (!has_icbm && !has_longitudinal_control) params.remove("ModelSpeedControl");
+    modelSpeedControl->setEnabled(has_icbm && !has_longitudinal_control);
     modelSpeedControl->refresh();
 
     intelligentCruiseButtonManagement->refresh();
@@ -200,12 +202,13 @@ void LongitudinalPanel::refresh(bool _offroad) {
     has_longitudinal_control = false;
     is_pcm_cruise = false;
     has_icbm = false;
+    has_camera_long = false;
     intelligentCruiseButtonManagement->setDescription("<b>" + tr("Start the vehicle to check vehicle compatibility.") + "</br><b><b>" + icbm_description);
   }
 
-  // Camera warnings and control are separate preferences under the ICBM master.
+  // Camera warnings and control are separate preferences under the ICBM master or sunnypilot longitudinal.
   // Only a confirmed compatible vehicle may clear them when the master is off.
-  const bool camera_available = has_icbm;
+  const bool camera_available = has_icbm || has_camera_long;
   if (!cp_bytes.empty() && !cp_sp_bytes.empty() && !camera_available) {
     params.putBool("SpeedCameraEnabled", false);
     params.putBool("SpeedCameraControlEnabled", false);

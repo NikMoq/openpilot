@@ -25,6 +25,7 @@ def controller(pq, torque):
   namespace = {'np': np, 'DT_CTRL': .01, 'VolkswagenFlags': NS(PQ=1, STOCK_HCA_PRESENT=2)}
   namespace['apply_driver_steer_torque_limits'] = load_function(
     'opendbc_repo/opendbc/car/lateral.py', 'apply_driver_steer_torque_limits', {'np': np})
+  namespace['limit_low_speed_torque'] = lambda torque, v_ego, rate: torque  # its own test: test_pq_low_speed_steer.py
   path = ROOT / 'opendbc_repo/opendbc/car/volkswagen/carcontroller.py'
   tree = ast.parse(path.read_text(encoding='utf-8'))
   cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == 'CarController')
@@ -47,7 +48,7 @@ def controller(pq, torque):
   c.CCS = NS(create_steering_control=load_function(
     f'opendbc_repo/opendbc/car/volkswagen/{family}.py', 'create_steering_control', {}))
   cc = NS(latActive=True, actuators=NS(torque=torque, as_builder=lambda: NS()), hudControl=NS())
-  cs = NS(out=NS(steeringTorque=0, brakePressed=False), gra_stock_values={'COUNTER': 1})
+  cs = NS(out=NS(steeringTorque=0, steeringRateDeg=0, vEgo=15., brakePressed=False), gra_stock_values={'COUNTER': 1})
   return c, cc, cs
 
 

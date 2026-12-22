@@ -964,3 +964,60 @@ def test_real_wire_quick_camera_tap_resumes_automatic_authority_and_preserves_ba
   assert frame(85).vTarget == pytest.approx(70/3.6)
   c.planner.scc.map.output_v_target = 255
   assert frame(85).vTarget == pytest.approx(75/3.6)
+
+
+def long_mode(c):
+  """openpilot longitudinal: no stock set speed, no cruise buttons, the planner brakes by itself."""
+  c.planner.openpilot_longitudinal = True
+  c.sla.CP = NS(openpilotLongitudinalControl=True, pcmCruise=False, brand='volkswagen')
+  c.sla.CP_SP = NS(pcmCruiseSpeed=True)
+  c.sla.pcm_op_long = False
+
+
+def test_long_mode_camera_target_and_return_to_the_driver_speed(control):
+  c = control
+  long_mode(c)
+  assert update(c) == pytest.approx(75/3.6) and c.planner.source == 'speedLimitAssist'
+  c.sm['carControl'].cruiseControl.override = True
+  assert update(c) == pytest.approx(100/3.6)   # gas pedal wins
+  c.sm['carControl'].cruiseControl.override = False
+  assert update(c) == pytest.approx(75/3.6)
+  c.lmd.speedCameraControlValid, c.lmd.speedCameraControlPassProven, c.lmd.speedCameraControlState = False, True, 'PASSED'
+  assert update(c) == pytest.approx(100/3.6) and c.cs.vCruise == 100
+
+
+def test_long_mode_brakes_early_enough_for_the_camera(control):
+  c = control
+  v, target = 110/3.6, 75/3.6
+  update(c)
+  assert c.planner.camera_accel_min(v, -.5) == -.5   # stock ACC: the planner does not brake
+  long_mode(c)
+  update(c)
+  assert c.planner.camera_accel_min(v, -.5) == pytest.approx((target**2 - v**2) / (2 * 250))
+  c.planner.resolver.distance = 40.
+  assert c.planner.camera_accel_min(v, -.5) == -1.5   # never harder than this for a camera
+  assert c.planner.camera_accel_min(target, -.5) == -.5
+  c.lmd.locationValid = False   # distance unknown: the target stays, the braking is the usual one
+  assert update(c) == pytest.approx(target)
+  assert c.planner.camera_accel_min(v, -.5) == -.5
+
+
+@pytest.mark.parametrize('distance', [300, 500])
+@pytest.mark.parametrize('kph', [80, 100, 120])
+def test_long_mode_is_at_the_camera_speed_before_it(control, monkeypatch, kph, distance):
+  c = control
+  long_mode(c)
+  monkeypatch.setitem(Params.values, 'SpeedCameraReactionDistance', str(distance))
+  c.resolver.frame = -1
+  v, left, a, dt = kph/3.6, float(distance), 0., .05
+  frame = 0
+  while left > 0:
+    if frame % 20 == 0:
+      c.lmd.speedCameraControlDistance = left   # mapd: once a second
+    target = c.planner.update_targets(c.sm, v, a, kph/3.6)[0]
+    # get_cruise_accel of the planner with its jerk limit, and the 0.8 response of the car seen on the road
+    a = max(max(min(target - v, 2.), c.planner.camera_accel_min(v, -.5)), a - .7 * dt)
+    v += .8 * a * dt
+    left -= v * dt
+    frame += 1
+  assert v <= 75/3.6 + 4/3.6   # 120 km/h from 300 m does not fit into -1.5 m/s2 and ends at 78.7
