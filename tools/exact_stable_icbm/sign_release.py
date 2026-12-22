@@ -103,6 +103,34 @@ def lead_tx(raw, lead_id):
 
 
 
+# VW PQ long safety config (const): the same rx checks, tx_msgs -> 0x0800D184, 4 tx entries.
+PQ_LONG_CFG = 0x887C
+PQ_LONG_CFG_BYTES = bytes.fromhex("d4250020 06000000 84d10008 04000000")
+# Its table: HCA_1/0/5/relay, LDW_1/0/8/relay, ACC_System/0/8/relay, ACC_GRA_Anzeige/0/8/relay.
+PQ_LONG_TX = 0x9184
+PQ_LONG_TX_BYTES = bytes.fromhex("d2000000 00000000 05000000 01000000 be050000 00000000 08000000 01000000 "
+                                 + "68030000 00000000 08000000 01000000 6a050000 00000000 08000000 01000000")
+
+
+def long_lead_tx(payload, lead_id):
+  """The lead target frame in openpilot longitudinal mode too (safety param 1).
+
+  lead_tx stops the native frame in every mode but lets openpilot's one out only in the stock mode, so with
+  openpilot longitudinal the radar would lose 0x631 altogether. Same approach: a copy of the long table with
+  a fifth entry after the image, nothing else changes. Takes and returns an image without a signature.
+  """
+  out = bytearray(payload)
+  assert out[PQ_LONG_CFG:PQ_LONG_CFG + 16] == PQ_LONG_CFG_BYTES, "VW PQ long config mismatch"
+  assert out[PQ_LONG_TX:PQ_LONG_TX + 64] == PQ_LONG_TX_BYTES, "VW PQ long TX table mismatch"
+  assert struct.unpack_from("<I", out, PQ_STOCK_CFG + 12)[0] == 5, "lead_tx must come first"
+  out.extend(bytes(-len(out) % 4))
+  table = len(out)
+  out.extend(PQ_LONG_TX_BYTES + struct.pack("<iiiI", lead_id, 2, LEAD_LEN, 0))
+  assert BASE + len(out) <= FLASH_END, "image budget"
+  struct.pack_into("<II", out, PQ_LONG_CFG + 8, BASE + table, 5)
+  return bytes(out)
+
+
 def main(raw_path, key_path, pub_path, out_dir, lead_id=None):
   raw = Path(raw_path).read_bytes()
   key, pub = RSA.import_key(Path(key_path).read_bytes()), RSA.import_key(Path(pub_path).read_bytes())
@@ -114,6 +142,7 @@ def main(raw_path, key_path, pub_path, out_dir, lead_id=None):
   variants = [("stock", framed), ("pq1000", pq1000(framed))]
   if lead_id is not None:
     variants.append(("pq1000_lead", pq1000(frame(lead_tx(raw, int(lead_id, 0))))))
+    variants.append(("pq1000_lead_long", pq1000(frame(long_lead_tx(lead_tx(raw, int(lead_id, 0)), int(lead_id, 0))))))
     manifest["lead_frame_id"] = hex(int(lead_id, 0))
   for name, payload in variants:
     signature = pow(int.from_bytes(encode(payload), "big"), key.d, key.n).to_bytes(128, "big")

@@ -99,6 +99,11 @@ class CarInterface(CarInterfaceBase):
 
     ret.pcmCruise = not ret.openpilotLongitudinalControl
     ret.stopAccel = -0.55
+    if ret.flags & VolkswagenFlags.PQ and ret.openpilotLongitudinalControl:
+      # As the stock ACC radar on this car: it holds a stop with -2.0 m/s2, and the car follows a braking
+      # request about 0.4 s later (18.12 drives, ACS_Sollbeschl against BR8_Istbeschl).
+      ret.stopAccel = -2.0
+      ret.longitudinalActuatorDelay = 0.4
     ret.vEgoStarting = 0.1
     ret.vEgoStopping = 0.5
     ret.autoResumeSng = ret.minEnableSpeed == -1

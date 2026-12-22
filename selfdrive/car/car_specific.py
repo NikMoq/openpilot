@@ -2,6 +2,7 @@ from cereal import car, log, custom
 import cereal.messaging as messaging
 from opendbc.car import DT_CTRL, structs
 from opendbc.car.interfaces import MAX_CTRL_SPEED
+from opendbc.car.volkswagen.values import VolkswagenFlags
 
 from openpilot.selfdrive.selfdrived.events import Events
 
@@ -115,6 +116,9 @@ class CarSpecificEvents:
           events.add(EventName.belowEngageSpeed)
         if CC.enabled and CS.vEgo < self.CP.minEnableSpeed:
           events.add(EventName.speedTooLow)
+        # PQ: the engine answered an ACC engaged at a standstill with a cruise fault until the next ignition cycle
+        if self.CP.flags & VolkswagenFlags.PQ and CS.standstill and not CC.enabled:
+          events.add(EventName.belowEngageSpeed)
 
       # TODO: this needs to be implemented generically in carState struct
       # if CC.eps_timer_soft_disable_alert:  # type: ignore[attr-defined]

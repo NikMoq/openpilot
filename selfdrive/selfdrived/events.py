@@ -75,7 +75,7 @@ def startup_master_alert(CP: car.CarParams, CS: car.CarState, sm: messaging.SubM
   return StartupAlert('ВНИМАНИЕ: эта ветка не протестирована', branch, alert_status=AlertStatus.userPrompt)
 
 def below_engage_speed_alert(CP: car.CarParams, CS: car.CarState, sm: messaging.SubMaster, metric: bool, soft_disable_time: int, personality) -> Alert:
-  return NoEntryAlert(f"Двигайтесь быстрее {get_display_speed(CP.minEnableSpeed, metric)} для включения")
+  return NoEntryAlert(f"Двигайтесь быстрее {get_display_speed(max(CP.minEnableSpeed, 1 * CV.KPH_TO_MS), metric)} для включения")
 
 
 def below_steer_speed_alert(CP: car.CarParams, CS: car.CarState, sm: messaging.SubMaster, metric: bool, soft_disable_time: int, personality) -> Alert:

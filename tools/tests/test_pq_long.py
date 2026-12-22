@@ -1,0 +1,88 @@
+"""openpilot longitudinal on the Caddy (PQ35): own ACC frames, the radar's emergency braking and faults respected."""
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "opendbc_repo"))
+
+from opendbc.can import CANPacker
+from opendbc.car import structs
+from opendbc.car.volkswagen.interface import CarInterface
+
+CAR = "VOLKSWAGEN_CADDY_10_20"
+ACC_SYSTEM = 0x368
+
+
+def make(alpha_long):
+  fingerprint = {0: {0x440: 8}, 1: {0x1A0: 8}, 2: {}}
+  CP = CarInterface.get_params(CAR, fingerprint, [], alpha_long, False, False)
+  return CarInterface(CP, CarInterface.get_params_sp(CP, CAR, fingerprint, [], alpha_long, False, False))
+
+
+class Car:
+  def __init__(self, alpha_long=True):
+    self.CI, self.packer, self.t = make(alpha_long), CANPacker("vw_pq"), 1_000_000_000
+
+  def step(self, awv=None, adr=2, gra=0, accel=1.0, active=True, state="pid"):
+    frames = [self.packer.make_can_msg("AWV", 2, awv or {}), self.packer.make_can_msg("ACC_System", 2, {"ACS_Sta_ADR": adr}),
+              self.packer.make_can_msg("Motor_2", 0, {"MO2_Sta_GRA": gra})]
+    sent = None
+    for _ in range(4):
+      self.t += 10_000_000
+      out = self.CI.update([(self.t, [(a, bytes(d), b) for a, d, b in frames])])
+      CS = out[0] if isinstance(out, tuple) else out
+      CC = structs.CarControl()
+      CC.enabled = CC.longActive = active
+      CC.actuators.accel, CC.actuators.longControlState = accel, state
+      for address, dat, bus in self.CI.apply(CC.as_reader(), structs.CarControlSP(), self.t)[1]:
+        if address == ACC_SYSTEM:
+          assert bus == 0
+          sent = int.from_bytes(bytes(dat), "little")
+    return CS, None if sent is None else round(((sent >> 24) & 0x7FF) * 0.005 - 7.22, 3), sent
+
+
+def test_off_by_default_and_tuned_as_the_stock_radar():
+  stock, own = make(False).CP, make(True).CP
+  assert not stock.openpilotLongitudinalControl and stock.pcmCruise and stock.safetyConfigs[0].safetyParam == 0
+  assert stock.stopAccel == pytest.approx(-0.55)
+  assert own.openpilotLongitudinalControl and not own.pcmCruise and own.safetyConfigs[0].safetyParam == 1
+  assert own.stopAccel == pytest.approx(-2.0) and own.longitudinalActuatorDelay == pytest.approx(0.4)
+
+
+def test_stock_mode_sends_no_acc_frame():
+  assert Car(alpha_long=False).step()[2] is None
+
+
+@pytest.mark.parametrize(("asked", "sent"), [(1.0, 1.0), (-2.0, -2.0), (5.0, 2.0), (-6.0, -3.5)])
+def test_acceleration_and_limits(asked, sent):
+  assert Car().step(accel=asked)[1] == pytest.approx(sent, abs=0.003)
+
+
+def test_not_active_releases_the_request():
+  _, accel, raw = Car().step(active=False)
+  assert accel == pytest.approx(3.01) and not raw >> 23 & 1
+
+
+@pytest.mark.parametrize("bit", ["ANB_Teilbremsung_Freigabe", "ANB_Zielbremsung_Freigabe"])
+def test_never_accelerates_against_emergency_braking(bit):
+  car = Car()
+  assert car.step(accel=1.5)[1] == pytest.approx(1.5, abs=0.003)
+  CS, accel, _ = car.step(awv={bit: 1}, accel=1.5)
+  assert CS.stockAeb and accel == pytest.approx(0.0, abs=0.003)
+  assert car.step(awv={bit: 1}, accel=-3.0)[1] == pytest.approx(-3.0, abs=0.003)
+
+
+@pytest.mark.parametrize(("adr", "gra", "fault"), [(1, 1, False), (2, 0, False), (3, 0, True), (1, 3, True)])
+def test_radar_or_engine_fault_is_a_cruise_fault(adr, gra, fault):
+  assert Car().step(adr=adr, gra=gra)[0].accFaulted is fault
+
+
+def test_stop_request():
+  assert Car().step(accel=-2.0, state="stopping")[2] >> 38 & 1 == 0   # the radar did not report FollowToStop
+  car = Car()
+  car.CI.CS.acc_type = 1
+  real = car.packer.make_can_msg
+  car.packer.make_can_msg = lambda n, b, v: real(n, b, {**v, "ACS_Typ_ACC": 1} if n == "ACC_System" else v)
+  assert car.step(accel=-2.0, state="stopping")[2] >> 38 & 1 == 1

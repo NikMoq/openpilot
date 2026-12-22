@@ -4,15 +4,15 @@
   "panda_version": "original-stable-3b91794+ICBM-v2-hold+PQ1000-stock-override+lead-frame-0x631",
   "unsigned_sha256": "8ac9bb0bc678e4c233776c3ecfa2d878ceb4a9f00b77671856df9622ac503741",
   "pairing_10nm": {
-    "framed_payload_sha256": "68805f75ab536098f73d5c3955d0eb31351522a1b63d347a4636a599ee06fb02",
-    "changes": "VW PQ limits object: 0x8B1C max_torque 300->1000, 0x8B40 max_rate_down 10->33, 0x8B50 driver_torque_multiplier 3->10; plus the lead target frame: VW PQ stock TX table copied after the image with {0x631 mLicht_2, bus 2, 4 bytes, no relay check} (config 0x8890 -> 5 entries) and the module LDBK marker = 0x631 (native 0x631 not forwarded bus 0 -> 2); nothing else; debug-key signature; unsigned_sha256 above is the ICBM base raw image",
-    "builder": "tools/exact_stable_icbm/sign_release.py (pq1000_lead, lead frame ID 0x631)"
+    "framed_payload_sha256": "e595a6a79df7a7d56b5f8065aec9d66ccb50bdce3d69c4b7d42e0de6a2206ac7",
+    "changes": "VW PQ limits object: 0x8B1C max_torque 300->1000, 0x8B40 max_rate_down 10->33, 0x8B50 driver_torque_multiplier 3->10; plus the lead target frame: VW PQ stock TX table copied after the image with {0x631 mLicht_2, bus 2, 4 bytes, no relay check} (config 0x8890 -> 5 entries) and the module LDBK marker = 0x631 (native 0x631 not forwarded bus 0 -> 2); the VW PQ long TX table copied the same way with the same fifth entry (config 0x887C -> 5 entries), so the radar keeps getting 0x631 with openpilot longitudinal; nothing else; debug-key signature; unsigned_sha256 above is the ICBM base raw image",
+    "builder": "tools/exact_stable_icbm/sign_release.py (pq1000_lead_long, lead frame ID 0x631)"
   },
   "files": {
-    "panda/board/obj/panda.bin.signed": "1ba0aa9f1f53ff26fde215e304664ed828203b4a5cadb7ddd0659d20c7da6c9c",
+    "panda/board/obj/panda.bin.signed": "cc5126b9d14cc97219492a3dba202650332305293f0b8b1da2519adfd156f65d",
     "selfdrive/pandad/pandad": "77dbdb5ae24d79c3fd08498b4a0f43fb267c0ccdd534bb4fe8e6021489ca6656"
   },
-  "panda_signature_hex": "bb5c935173cfd695ec253db8133299d12f4b28c241ad4d42e7d820088c7981d59536cc13206defc5db8b66a9608f02111fa4e7c3ab6a416c686fab84d0217981433e00b4f06571dfb8ab1f95c2d9c5adaecaf321e612a9c18e22ce7b1e806f59853b134d96495468e7d26f74686de04487cc9f94a2dbecca337f7dec0dd49e58",
+  "panda_signature_hex": "3ccddf6d7534cf7e4763ea47d2e6b58850c3b4adeb5e2c92d259cdabd8bb341266bd2b029dda9afbe10e814f1f32bc9b403287bdbf3e2a6d4821095dbbc0e62c1c31668a0823a6d90357769645a353c5033eba29c00ee98558e68db7e9491353b09154d2ee17a50dc86291a7742dfefdef3b03d2e64df98aeac61567833ce588",
   "params_pyx_sha256": "4b3455b5f3375df88fac47647be40c571186204d7563cbb74964b5182aa7153f",
   "exact_stable_base": {
     "commit": "3b9179406c4a43319af3383157fc83e1098cba4d",

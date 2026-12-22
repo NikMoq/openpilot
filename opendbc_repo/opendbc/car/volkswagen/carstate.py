@@ -211,6 +211,12 @@ class CarState(CarStateBase):
     # TODO: deferred until we can collect data on pre-MY2016 behavior, AWV message may be shorter with fewer signals
     ret.stockFcw = False
     ret.stockAeb = False
+    if self.CP.openpilotLongitudinalControl:
+      # openpilot replaces only the radar's ACC frames, its emergency braking frame still goes to the car.
+      # The controller must not push against a braking the radar asks for.
+      awv = ext_cp.vl["AWV"]
+      ret.stockFcw = bool(awv["AWV_2_Freigabe"])
+      ret.stockAeb = bool(awv["ANB_Teilbremsung_Freigabe"]) or bool(awv["ANB_Zielbremsung_Freigabe"])
 
     # Update ACC radar status.
     self.acc_type = ext_cp.vl["ACC_System"]["ACS_Typ_ACC"]
@@ -219,7 +225,8 @@ class CarState(CarStateBase):
     if self.CP.pcmCruise:
       ret.accFaulted = ext_cp.vl["ACC_GRA_Anzeige"]["ACA_StaACC"] in (6, 7)
     else:
-      ret.accFaulted = pt_cp.vl["Motor_2"]["MO2_Sta_GRA"] == 3
+      # A radar in fault (ADR status 3) means no emergency braking either: not a state to drive in.
+      ret.accFaulted = pt_cp.vl["Motor_2"]["MO2_Sta_GRA"] == 3 or ext_cp.vl["ACC_System"]["ACS_Sta_ADR"] == 3
 
     # Update ACC setpoint. When the setpoint reads as 255, the driver has not
     # yet established an ACC setpoint, so treat it as zero.
