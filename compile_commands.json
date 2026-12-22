@@ -588,30 +588,6 @@
         "output": "/data/openpilot/selfdrive/locationd/models/generated/car.os"
     },
     {
-        "command": "clang++ -o selfdrive/modeld/models/commonmodel.o -c -std=c++1z -DQCOM2 -mcpu=cortex-a57 -DSUNNYPILOT -DTRANSFORM_PATH=\\\"/data/openpilot/selfdrive/modeld/transforms/transform.cl\\\" -DLOADYUV_PATH=\\\"/data/openpilot/selfdrive/modeld/transforms/loadyuv.cl\\\" -g -fPIC -O2 -Wunused -Werror -Wshadow -Wno-unknown-warning-option -Wno-inconsistent-missing-override -Wno-c99-designator -Wno-reorder-init-list -Wno-vla-cxx-extension -DQCOM2 -mcpu=cortex-a57 -DSUNNYPILOT -Ithird_party/opencl/include -I. -Ithird_party/acados/include -Ithird_party/acados/include/blasfeo/include -Ithird_party/acados/include/hpipm/include -Ithird_party/catch2/include -Ithird_party/libyuv/include -Ithird_party/json11 -Ithird_party/linux/include -Ithird_party/snpe/include -Ithird_party -Imsgq selfdrive/modeld/models/commonmodel.cc",
-        "directory": "/data/openpilot",
-        "file": "/data/openpilot/selfdrive/modeld/models/commonmodel.cc",
-        "output": "/data/openpilot/selfdrive/modeld/models/commonmodel.o"
-    },
-    {
-        "command": "clang++ -o selfdrive/modeld/transforms/loadyuv.o -c -std=c++1z -DQCOM2 -mcpu=cortex-a57 -DSUNNYPILOT -DTRANSFORM_PATH=\\\"/data/openpilot/selfdrive/modeld/transforms/transform.cl\\\" -DLOADYUV_PATH=\\\"/data/openpilot/selfdrive/modeld/transforms/loadyuv.cl\\\" -g -fPIC -O2 -Wunused -Werror -Wshadow -Wno-unknown-warning-option -Wno-inconsistent-missing-override -Wno-c99-designator -Wno-reorder-init-list -Wno-vla-cxx-extension -DQCOM2 -mcpu=cortex-a57 -DSUNNYPILOT -Ithird_party/opencl/include -I. -Ithird_party/acados/include -Ithird_party/acados/include/blasfeo/include -Ithird_party/acados/include/hpipm/include -Ithird_party/catch2/include -Ithird_party/libyuv/include -Ithird_party/json11 -Ithird_party/linux/include -Ithird_party/snpe/include -Ithird_party -Imsgq selfdrive/modeld/transforms/loadyuv.cc",
-        "directory": "/data/openpilot",
-        "file": "/data/openpilot/selfdrive/modeld/transforms/loadyuv.cc",
-        "output": "/data/openpilot/selfdrive/modeld/transforms/loadyuv.o"
-    },
-    {
-        "command": "clang++ -o selfdrive/modeld/transforms/transform.o -c -std=c++1z -DQCOM2 -mcpu=cortex-a57 -DSUNNYPILOT -DTRANSFORM_PATH=\\\"/data/openpilot/selfdrive/modeld/transforms/transform.cl\\\" -DLOADYUV_PATH=\\\"/data/openpilot/selfdrive/modeld/transforms/loadyuv.cl\\\" -g -fPIC -O2 -Wunused -Werror -Wshadow -Wno-unknown-warning-option -Wno-inconsistent-missing-override -Wno-c99-designator -Wno-reorder-init-list -Wno-vla-cxx-extension -DQCOM2 -mcpu=cortex-a57 -DSUNNYPILOT -Ithird_party/opencl/include -I. -Ithird_party/acados/include -Ithird_party/acados/include/blasfeo/include -Ithird_party/acados/include/hpipm/include -Ithird_party/catch2/include -Ithird_party/libyuv/include -Ithird_party/json11 -Ithird_party/linux/include -Ithird_party/snpe/include -Ithird_party -Imsgq selfdrive/modeld/transforms/transform.cc",
-        "directory": "/data/openpilot",
-        "file": "/data/openpilot/selfdrive/modeld/transforms/transform.cc",
-        "output": "/data/openpilot/selfdrive/modeld/transforms/transform.o"
-    },
-    {
-        "command": "clang++ -o selfdrive/modeld/models/commonmodel_pyx.o -c -std=c++1z -DQCOM2 -mcpu=cortex-a57 -DSUNNYPILOT -DTRANSFORM_PATH=\\\"/data/openpilot/selfdrive/modeld/transforms/transform.cl\\\" -DLOADYUV_PATH=\\\"/data/openpilot/selfdrive/modeld/transforms/loadyuv.cl\\\" -g -fPIC -O2 -Wunused -Wshadow -Wno-unknown-warning-option -Wno-inconsistent-missing-override -Wno-c99-designator -Wno-reorder-init-list -Wno-vla-cxx-extension -DQCOM2 -mcpu=cortex-a57 -DSUNNYPILOT -Wno-#warnings -Wno-shadow -Wno-deprecated-declarations -Ithird_party/opencl/include -I. -Ithird_party/acados/include -Ithird_party/acados/include/blasfeo/include -Ithird_party/acados/include/hpipm/include -Ithird_party/catch2/include -Ithird_party/libyuv/include -Ithird_party/json11 -Ithird_party/linux/include -Ithird_party/snpe/include -Ithird_party -Imsgq -I/usr/include/python3.12 -I/usr/local/venv/lib/python3.12/site-packages/numpy/_core/include selfdrive/modeld/models/commonmodel_pyx.cpp",
-        "directory": "/data/openpilot",
-        "file": "/data/openpilot/selfdrive/modeld/models/commonmodel_pyx.cpp",
-        "output": "/data/openpilot/selfdrive/modeld/models/commonmodel_pyx.o"
-    },
-    {
         "command": "clang++ -o selfdrive/ui/qt/api.o -c -std=c++1z -DQCOM2 -mcpu=cortex-a57 -DSUNNYPILOT -D_REENTRANT -DQT_NO_DEBUG -DQT_WIDGETS_LIB -DQT_GUI_LIB -DQT_CORE_LIB -DQT_MESSAGELOGCONTEXT -Wno-deprecated-declarations -g -fPIC -O2 -Wunused -Werror -Wshadow -Wno-unknown-warning-option -Wno-inconsistent-missing-override -Wno-c99-designator -Wno-reorder-init-list -Wno-vla-cxx-extension -DQCOM2 -mcpu=cortex-a57 -DSUNNYPILOT -Ithird_party/opencl/include -I. -Ithird_party/acados/include -Ithird_party/acados/include/blasfeo/include -Ithird_party/acados/include/hpipm/include -Ithird_party/catch2/include -Ithird_party/libyuv/include -Ithird_party/json11 -Ithird_party/linux/include -Ithird_party/snpe/include -Ithird_party -Imsgq -I/usr/include -I/usr/include/aarch64-linux-gnu/qt5 -I/usr/include/aarch64-linux-gnu/qt5/QtGui/5.12.8/QtGui -I/usr/include/aarch64-linux-gnu/qt5/QtWidgets -I/usr/include/aarch64-linux-gnu/qt5/QtGui -I/usr/include/aarch64-linux-gnu/qt5/QtCore -I/usr/include/aarch64-linux-gnu/qt5/QtNetwork -I/usr/include/aarch64-linux-gnu/qt5/QtConcurrent -I/usr/include/aarch64-linux-gnu/qt5/QtDBus -I/usr/include/aarch64-linux-gnu/qt5/QtXml -Ithird_party/qrcode selfdrive/ui/qt/api.cc",
         "directory": "/data/openpilot",
         "file": "/data/openpilot/selfdrive/ui/qt/api.cc",
@@ -1042,12 +1018,6 @@
         "directory": "/data/openpilot",
         "file": "/data/openpilot/selfdrive/ui/qt/offroad/driverview.cc",
         "output": "/data/openpilot/selfdrive/ui/qt/offroad/driverview.o"
-    },
-    {
-        "command": "clang++ -o selfdrive/ui/qt/offroad/experimental_mode.o -c -std=c++1z -DQCOM2 -mcpu=cortex-a57 -DSUNNYPILOT -D_REENTRANT -DQT_NO_DEBUG -DQT_WIDGETS_LIB -DQT_GUI_LIB -DQT_CORE_LIB -DQT_MESSAGELOGCONTEXT -Wno-deprecated-declarations -g -fPIC -O2 -Wunused -Werror -Wshadow -Wno-unknown-warning-option -Wno-inconsistent-missing-override -Wno-c99-designator -Wno-reorder-init-list -Wno-vla-cxx-extension -DQCOM2 -mcpu=cortex-a57 -DSUNNYPILOT -Ithird_party/opencl/include -I. -Ithird_party/acados/include -Ithird_party/acados/include/blasfeo/include -Ithird_party/acados/include/hpipm/include -Ithird_party/catch2/include -Ithird_party/libyuv/include -Ithird_party/json11 -Ithird_party/linux/include -Ithird_party/snpe/include -Ithird_party -Imsgq -I/usr/include -I/usr/include/aarch64-linux-gnu/qt5 -I/usr/include/aarch64-linux-gnu/qt5/QtGui/5.12.8/QtGui -I/usr/include/aarch64-linux-gnu/qt5/QtWidgets -I/usr/include/aarch64-linux-gnu/qt5/QtGui -I/usr/include/aarch64-linux-gnu/qt5/QtCore -I/usr/include/aarch64-linux-gnu/qt5/QtNetwork -I/usr/include/aarch64-linux-gnu/qt5/QtConcurrent -I/usr/include/aarch64-linux-gnu/qt5/QtDBus -I/usr/include/aarch64-linux-gnu/qt5/QtXml -Ithird_party/qrcode selfdrive/ui/qt/offroad/experimental_mode.cc",
-        "directory": "/data/openpilot",
-        "file": "/data/openpilot/selfdrive/ui/qt/offroad/experimental_mode.cc",
-        "output": "/data/openpilot/selfdrive/ui/qt/offroad/experimental_mode.o"
     },
     {
         "command": "clang++ -o selfdrive/ui/qt/offroad/firehose.o -c -std=c++1z -DQCOM2 -mcpu=cortex-a57 -DSUNNYPILOT -D_REENTRANT -DQT_NO_DEBUG -DQT_WIDGETS_LIB -DQT_GUI_LIB -DQT_CORE_LIB -DQT_MESSAGELOGCONTEXT -Wno-deprecated-declarations -g -fPIC -O2 -Wunused -Werror -Wshadow -Wno-unknown-warning-option -Wno-inconsistent-missing-override -Wno-c99-designator -Wno-reorder-init-list -Wno-vla-cxx-extension -DQCOM2 -mcpu=cortex-a57 -DSUNNYPILOT -Ithird_party/opencl/include -I. -Ithird_party/acados/include -Ithird_party/acados/include/blasfeo/include -Ithird_party/acados/include/hpipm/include -Ithird_party/catch2/include -Ithird_party/libyuv/include -Ithird_party/json11 -Ithird_party/linux/include -Ithird_party/snpe/include -Ithird_party -Imsgq -I/usr/include -I/usr/include/aarch64-linux-gnu/qt5 -I/usr/include/aarch64-linux-gnu/qt5/QtGui/5.12.8/QtGui -I/usr/include/aarch64-linux-gnu/qt5/QtWidgets -I/usr/include/aarch64-linux-gnu/qt5/QtGui -I/usr/include/aarch64-linux-gnu/qt5/QtCore -I/usr/include/aarch64-linux-gnu/qt5/QtNetwork -I/usr/include/aarch64-linux-gnu/qt5/QtConcurrent -I/usr/include/aarch64-linux-gnu/qt5/QtDBus -I/usr/include/aarch64-linux-gnu/qt5/QtXml -Ithird_party/qrcode selfdrive/ui/qt/offroad/firehose.cc",
@@ -1500,12 +1470,6 @@
         "output": "/data/openpilot/selfdrive/ui/qt/offroad/moc_driverview.o"
     },
     {
-        "command": "clang++ -o selfdrive/ui/qt/offroad/moc_experimental_mode.o -c -std=c++1z -DQCOM2 -mcpu=cortex-a57 -DSUNNYPILOT -D_REENTRANT -DQT_NO_DEBUG -DQT_WIDGETS_LIB -DQT_GUI_LIB -DQT_CORE_LIB -DQT_MESSAGELOGCONTEXT -Wno-deprecated-declarations -g -fPIC -O2 -Wunused -Werror -Wshadow -Wno-unknown-warning-option -Wno-inconsistent-missing-override -Wno-c99-designator -Wno-reorder-init-list -Wno-vla-cxx-extension -DQCOM2 -mcpu=cortex-a57 -DSUNNYPILOT -Ithird_party/opencl/include -I. -Ithird_party/acados/include -Ithird_party/acados/include/blasfeo/include -Ithird_party/acados/include/hpipm/include -Ithird_party/catch2/include -Ithird_party/libyuv/include -Ithird_party/json11 -Ithird_party/linux/include -Ithird_party/snpe/include -Ithird_party -Imsgq -I/usr/include -I/usr/include/aarch64-linux-gnu/qt5 -I/usr/include/aarch64-linux-gnu/qt5/QtGui/5.12.8/QtGui -I/usr/include/aarch64-linux-gnu/qt5/QtWidgets -I/usr/include/aarch64-linux-gnu/qt5/QtGui -I/usr/include/aarch64-linux-gnu/qt5/QtCore -I/usr/include/aarch64-linux-gnu/qt5/QtNetwork -I/usr/include/aarch64-linux-gnu/qt5/QtConcurrent -I/usr/include/aarch64-linux-gnu/qt5/QtDBus -I/usr/include/aarch64-linux-gnu/qt5/QtXml -Ithird_party/qrcode selfdrive/ui/qt/offroad/moc_experimental_mode.cc",
-        "directory": "/data/openpilot",
-        "file": "/data/openpilot/selfdrive/ui/qt/offroad/moc_experimental_mode.cc",
-        "output": "/data/openpilot/selfdrive/ui/qt/offroad/moc_experimental_mode.o"
-    },
-    {
         "command": "clang++ -o selfdrive/ui/qt/offroad/moc_firehose.o -c -std=c++1z -DQCOM2 -mcpu=cortex-a57 -DSUNNYPILOT -D_REENTRANT -DQT_NO_DEBUG -DQT_WIDGETS_LIB -DQT_GUI_LIB -DQT_CORE_LIB -DQT_MESSAGELOGCONTEXT -Wno-deprecated-declarations -g -fPIC -O2 -Wunused -Werror -Wshadow -Wno-unknown-warning-option -Wno-inconsistent-missing-override -Wno-c99-designator -Wno-reorder-init-list -Wno-vla-cxx-extension -DQCOM2 -mcpu=cortex-a57 -DSUNNYPILOT -Ithird_party/opencl/include -I. -Ithird_party/acados/include -Ithird_party/acados/include/blasfeo/include -Ithird_party/acados/include/hpipm/include -Ithird_party/catch2/include -Ithird_party/libyuv/include -Ithird_party/json11 -Ithird_party/linux/include -Ithird_party/snpe/include -Ithird_party -Imsgq -I/usr/include -I/usr/include/aarch64-linux-gnu/qt5 -I/usr/include/aarch64-linux-gnu/qt5/QtGui/5.12.8/QtGui -I/usr/include/aarch64-linux-gnu/qt5/QtWidgets -I/usr/include/aarch64-linux-gnu/qt5/QtGui -I/usr/include/aarch64-linux-gnu/qt5/QtCore -I/usr/include/aarch64-linux-gnu/qt5/QtNetwork -I/usr/include/aarch64-linux-gnu/qt5/QtConcurrent -I/usr/include/aarch64-linux-gnu/qt5/QtDBus -I/usr/include/aarch64-linux-gnu/qt5/QtXml -Ithird_party/qrcode selfdrive/ui/qt/offroad/moc_firehose.cc",
         "directory": "/data/openpilot",
         "file": "/data/openpilot/selfdrive/ui/qt/offroad/moc_firehose.cc",
@@ -1864,114 +1828,6 @@
         "directory": "/data/openpilot",
         "file": "/data/openpilot/selfdrive/ui/sunnypilot/qt/offroad/settings/display/moc_onroad_screen_brightness.cc",
         "output": "/data/openpilot/selfdrive/ui/sunnypilot/qt/offroad/settings/display/moc_onroad_screen_brightness.o"
-    },
-    {
-        "command": "clang++ -o sunnypilot/modeld/runners/snpemodel.o -c -std=c++1z -DQCOM2 -mcpu=cortex-a57 -DSUNNYPILOT -DTRANSFORM_PATH=\\\"/data/openpilot/sunnypilot/modeld/transforms/transform.cl\\\" -DLOADYUV_PATH=\\\"/data/openpilot/sunnypilot/modeld/transforms/loadyuv.cl\\\" -g -fPIC -O2 -Wunused -Werror -Wshadow -Wno-unknown-warning-option -Wno-inconsistent-missing-override -Wno-c99-designator -Wno-reorder-init-list -Wno-vla-cxx-extension -DQCOM2 -mcpu=cortex-a57 -DSUNNYPILOT -Ithird_party/opencl/include -I. -Ithird_party/acados/include -Ithird_party/acados/include/blasfeo/include -Ithird_party/acados/include/hpipm/include -Ithird_party/catch2/include -Ithird_party/libyuv/include -Ithird_party/json11 -Ithird_party/linux/include -Ithird_party/snpe/include -Ithird_party -Imsgq sunnypilot/modeld/runners/snpemodel.cc",
-        "directory": "/data/openpilot",
-        "file": "/data/openpilot/sunnypilot/modeld/runners/snpemodel.cc",
-        "output": "/data/openpilot/sunnypilot/modeld/runners/snpemodel.o"
-    },
-    {
-        "command": "clang++ -o sunnypilot/modeld/models/commonmodel.o -c -std=c++1z -DQCOM2 -mcpu=cortex-a57 -DSUNNYPILOT -DTRANSFORM_PATH=\\\"/data/openpilot/sunnypilot/modeld/transforms/transform.cl\\\" -DLOADYUV_PATH=\\\"/data/openpilot/sunnypilot/modeld/transforms/loadyuv.cl\\\" -g -fPIC -O2 -Wunused -Werror -Wshadow -Wno-unknown-warning-option -Wno-inconsistent-missing-override -Wno-c99-designator -Wno-reorder-init-list -Wno-vla-cxx-extension -DQCOM2 -mcpu=cortex-a57 -DSUNNYPILOT -Ithird_party/opencl/include -I. -Ithird_party/acados/include -Ithird_party/acados/include/blasfeo/include -Ithird_party/acados/include/hpipm/include -Ithird_party/catch2/include -Ithird_party/libyuv/include -Ithird_party/json11 -Ithird_party/linux/include -Ithird_party/snpe/include -Ithird_party -Imsgq sunnypilot/modeld/models/commonmodel.cc",
-        "directory": "/data/openpilot",
-        "file": "/data/openpilot/sunnypilot/modeld/models/commonmodel.cc",
-        "output": "/data/openpilot/sunnypilot/modeld/models/commonmodel.o"
-    },
-    {
-        "command": "clang++ -o sunnypilot/modeld/transforms/loadyuv.o -c -std=c++1z -DQCOM2 -mcpu=cortex-a57 -DSUNNYPILOT -DTRANSFORM_PATH=\\\"/data/openpilot/sunnypilot/modeld/transforms/transform.cl\\\" -DLOADYUV_PATH=\\\"/data/openpilot/sunnypilot/modeld/transforms/loadyuv.cl\\\" -g -fPIC -O2 -Wunused -Werror -Wshadow -Wno-unknown-warning-option -Wno-inconsistent-missing-override -Wno-c99-designator -Wno-reorder-init-list -Wno-vla-cxx-extension -DQCOM2 -mcpu=cortex-a57 -DSUNNYPILOT -Ithird_party/opencl/include -I. -Ithird_party/acados/include -Ithird_party/acados/include/blasfeo/include -Ithird_party/acados/include/hpipm/include -Ithird_party/catch2/include -Ithird_party/libyuv/include -Ithird_party/json11 -Ithird_party/linux/include -Ithird_party/snpe/include -Ithird_party -Imsgq sunnypilot/modeld/transforms/loadyuv.cc",
-        "directory": "/data/openpilot",
-        "file": "/data/openpilot/sunnypilot/modeld/transforms/loadyuv.cc",
-        "output": "/data/openpilot/sunnypilot/modeld/transforms/loadyuv.o"
-    },
-    {
-        "command": "clang++ -o sunnypilot/modeld/transforms/transform.o -c -std=c++1z -DQCOM2 -mcpu=cortex-a57 -DSUNNYPILOT -DTRANSFORM_PATH=\\\"/data/openpilot/sunnypilot/modeld/transforms/transform.cl\\\" -DLOADYUV_PATH=\\\"/data/openpilot/sunnypilot/modeld/transforms/loadyuv.cl\\\" -g -fPIC -O2 -Wunused -Werror -Wshadow -Wno-unknown-warning-option -Wno-inconsistent-missing-override -Wno-c99-designator -Wno-reorder-init-list -Wno-vla-cxx-extension -DQCOM2 -mcpu=cortex-a57 -DSUNNYPILOT -Ithird_party/opencl/include -I. -Ithird_party/acados/include -Ithird_party/acados/include/blasfeo/include -Ithird_party/acados/include/hpipm/include -Ithird_party/catch2/include -Ithird_party/libyuv/include -Ithird_party/json11 -Ithird_party/linux/include -Ithird_party/snpe/include -Ithird_party -Imsgq sunnypilot/modeld/transforms/transform.cc",
-        "directory": "/data/openpilot",
-        "file": "/data/openpilot/sunnypilot/modeld/transforms/transform.cc",
-        "output": "/data/openpilot/sunnypilot/modeld/transforms/transform.o"
-    },
-    {
-        "command": "clang++ -o sunnypilot/modeld/runners/snpemodel.o -c -std=c++1z -DQCOM2 -mcpu=cortex-a57 -DSUNNYPILOT -DTRANSFORM_PATH=\\\"/data/openpilot/sunnypilot/modeld/transforms/transform.cl\\\" -DLOADYUV_PATH=\\\"/data/openpilot/sunnypilot/modeld/transforms/loadyuv.cl\\\" -g -fPIC -O2 -Wunused -Werror -Wshadow -Wno-unknown-warning-option -Wno-inconsistent-missing-override -Wno-c99-designator -Wno-reorder-init-list -Wno-vla-cxx-extension -DQCOM2 -mcpu=cortex-a57 -DSUNNYPILOT -Ithird_party/opencl/include -I. -Ithird_party/acados/include -Ithird_party/acados/include/blasfeo/include -Ithird_party/acados/include/hpipm/include -Ithird_party/catch2/include -Ithird_party/libyuv/include -Ithird_party/json11 -Ithird_party/linux/include -Ithird_party/snpe/include -Ithird_party -Imsgq sunnypilot/modeld/runners/snpemodel.cc",
-        "directory": "/data/openpilot",
-        "file": "/data/openpilot/sunnypilot/modeld/runners/snpemodel.cc",
-        "output": "/data/openpilot/sunnypilot/modeld/runners/snpemodel.o"
-    },
-    {
-        "command": "clang++ -o sunnypilot/modeld/runners/runmodel_pyx.o -c -std=c++1z -DQCOM2 -mcpu=cortex-a57 -DSUNNYPILOT -DTRANSFORM_PATH=\\\"/data/openpilot/sunnypilot/modeld/transforms/transform.cl\\\" -DLOADYUV_PATH=\\\"/data/openpilot/sunnypilot/modeld/transforms/loadyuv.cl\\\" -g -fPIC -O2 -Wunused -Wshadow -Wno-unknown-warning-option -Wno-inconsistent-missing-override -Wno-c99-designator -Wno-reorder-init-list -Wno-vla-cxx-extension -DQCOM2 -mcpu=cortex-a57 -DSUNNYPILOT -Wno-#warnings -Wno-shadow -Wno-deprecated-declarations -Ithird_party/opencl/include -I. -Ithird_party/acados/include -Ithird_party/acados/include/blasfeo/include -Ithird_party/acados/include/hpipm/include -Ithird_party/catch2/include -Ithird_party/libyuv/include -Ithird_party/json11 -Ithird_party/linux/include -Ithird_party/snpe/include -Ithird_party -Imsgq -I/usr/include/python3.12 -I/usr/local/venv/lib/python3.12/site-packages/numpy/_core/include sunnypilot/modeld/runners/runmodel_pyx.cpp",
-        "directory": "/data/openpilot",
-        "file": "/data/openpilot/sunnypilot/modeld/runners/runmodel_pyx.cpp",
-        "output": "/data/openpilot/sunnypilot/modeld/runners/runmodel_pyx.o"
-    },
-    {
-        "command": "clang++ -o sunnypilot/modeld/runners/snpemodel_pyx.o -c -std=c++1z -DQCOM2 -mcpu=cortex-a57 -DSUNNYPILOT -DTRANSFORM_PATH=\\\"/data/openpilot/sunnypilot/modeld/transforms/transform.cl\\\" -DLOADYUV_PATH=\\\"/data/openpilot/sunnypilot/modeld/transforms/loadyuv.cl\\\" -g -fPIC -O2 -Wunused -Wshadow -Wno-unknown-warning-option -Wno-inconsistent-missing-override -Wno-c99-designator -Wno-reorder-init-list -Wno-vla-cxx-extension -DQCOM2 -mcpu=cortex-a57 -DSUNNYPILOT -Wno-#warnings -Wno-shadow -Wno-deprecated-declarations -Ithird_party/opencl/include -I. -Ithird_party/acados/include -Ithird_party/acados/include/blasfeo/include -Ithird_party/acados/include/hpipm/include -Ithird_party/catch2/include -Ithird_party/libyuv/include -Ithird_party/json11 -Ithird_party/linux/include -Ithird_party/snpe/include -Ithird_party -Imsgq -I/usr/include/python3.12 -I/usr/local/venv/lib/python3.12/site-packages/numpy/_core/include sunnypilot/modeld/runners/snpemodel_pyx.cpp",
-        "directory": "/data/openpilot",
-        "file": "/data/openpilot/sunnypilot/modeld/runners/snpemodel_pyx.cpp",
-        "output": "/data/openpilot/sunnypilot/modeld/runners/snpemodel_pyx.o"
-    },
-    {
-        "command": "clang++ -o sunnypilot/modeld/models/commonmodel_pyx.o -c -std=c++1z -DQCOM2 -mcpu=cortex-a57 -DSUNNYPILOT -DTRANSFORM_PATH=\\\"/data/openpilot/sunnypilot/modeld/transforms/transform.cl\\\" -DLOADYUV_PATH=\\\"/data/openpilot/sunnypilot/modeld/transforms/loadyuv.cl\\\" -g -fPIC -O2 -Wunused -Wshadow -Wno-unknown-warning-option -Wno-inconsistent-missing-override -Wno-c99-designator -Wno-reorder-init-list -Wno-vla-cxx-extension -DQCOM2 -mcpu=cortex-a57 -DSUNNYPILOT -Wno-#warnings -Wno-shadow -Wno-deprecated-declarations -Ithird_party/opencl/include -I. -Ithird_party/acados/include -Ithird_party/acados/include/blasfeo/include -Ithird_party/acados/include/hpipm/include -Ithird_party/catch2/include -Ithird_party/libyuv/include -Ithird_party/json11 -Ithird_party/linux/include -Ithird_party/snpe/include -Ithird_party -Imsgq -I/usr/include/python3.12 -I/usr/local/venv/lib/python3.12/site-packages/numpy/_core/include sunnypilot/modeld/models/commonmodel_pyx.cpp",
-        "directory": "/data/openpilot",
-        "file": "/data/openpilot/sunnypilot/modeld/models/commonmodel_pyx.cpp",
-        "output": "/data/openpilot/sunnypilot/modeld/models/commonmodel_pyx.o"
-    },
-    {
-        "command": "clang++ -o sunnypilot/modeld/thneed/clutil_legacy.os -c -std=c++1z -DQCOM2 -mcpu=cortex-a57 -DSUNNYPILOT -g -fPIC -O2 -Wunused -Werror -Wshadow -Wno-unknown-warning-option -Wno-inconsistent-missing-override -Wno-c99-designator -Wno-reorder-init-list -Wno-vla-cxx-extension -DQCOM2 -mcpu=cortex-a57 -DSUNNYPILOT -fPIC -Ithird_party/opencl/include -I. -Ithird_party/acados/include -Ithird_party/acados/include/blasfeo/include -Ithird_party/acados/include/hpipm/include -Ithird_party/catch2/include -Ithird_party/libyuv/include -Ithird_party/json11 -Ithird_party/linux/include -Ithird_party/snpe/include -Ithird_party -Imsgq sunnypilot/modeld/thneed/clutil_legacy.cc",
-        "directory": "/data/openpilot",
-        "file": "/data/openpilot/sunnypilot/modeld/thneed/clutil_legacy.cc",
-        "output": "/data/openpilot/sunnypilot/modeld/thneed/clutil_legacy.os"
-    },
-    {
-        "command": "clang++ -o sunnypilot/modeld/thneed/thneed_common.os -c -std=c++1z -DQCOM2 -mcpu=cortex-a57 -DSUNNYPILOT -g -fPIC -O2 -Wunused -Werror -Wshadow -Wno-unknown-warning-option -Wno-inconsistent-missing-override -Wno-c99-designator -Wno-reorder-init-list -Wno-vla-cxx-extension -DQCOM2 -mcpu=cortex-a57 -DSUNNYPILOT -fPIC -Ithird_party/opencl/include -I. -Ithird_party/acados/include -Ithird_party/acados/include/blasfeo/include -Ithird_party/acados/include/hpipm/include -Ithird_party/catch2/include -Ithird_party/libyuv/include -Ithird_party/json11 -Ithird_party/linux/include -Ithird_party/snpe/include -Ithird_party -Imsgq sunnypilot/modeld/thneed/thneed_common.cc",
-        "directory": "/data/openpilot",
-        "file": "/data/openpilot/sunnypilot/modeld/thneed/thneed_common.cc",
-        "output": "/data/openpilot/sunnypilot/modeld/thneed/thneed_common.os"
-    },
-    {
-        "command": "clang++ -o sunnypilot/modeld/thneed/serialize.os -c -std=c++1z -DQCOM2 -mcpu=cortex-a57 -DSUNNYPILOT -g -fPIC -O2 -Wunused -Werror -Wshadow -Wno-unknown-warning-option -Wno-inconsistent-missing-override -Wno-c99-designator -Wno-reorder-init-list -Wno-vla-cxx-extension -DQCOM2 -mcpu=cortex-a57 -DSUNNYPILOT -fPIC -Ithird_party/opencl/include -I. -Ithird_party/acados/include -Ithird_party/acados/include/blasfeo/include -Ithird_party/acados/include/hpipm/include -Ithird_party/catch2/include -Ithird_party/libyuv/include -Ithird_party/json11 -Ithird_party/linux/include -Ithird_party/snpe/include -Ithird_party -Imsgq sunnypilot/modeld/thneed/serialize.cc",
-        "directory": "/data/openpilot",
-        "file": "/data/openpilot/sunnypilot/modeld/thneed/serialize.cc",
-        "output": "/data/openpilot/sunnypilot/modeld/thneed/serialize.os"
-    },
-    {
-        "command": "clang++ -o sunnypilot/modeld/thneed/thneed_qcom2.os -c -std=c++1z -DQCOM2 -mcpu=cortex-a57 -DSUNNYPILOT -g -fPIC -O2 -Wunused -Werror -Wshadow -Wno-unknown-warning-option -Wno-inconsistent-missing-override -Wno-c99-designator -Wno-reorder-init-list -Wno-vla-cxx-extension -DQCOM2 -mcpu=cortex-a57 -DSUNNYPILOT -fPIC -Ithird_party/opencl/include -I. -Ithird_party/acados/include -Ithird_party/acados/include/blasfeo/include -Ithird_party/acados/include/hpipm/include -Ithird_party/catch2/include -Ithird_party/libyuv/include -Ithird_party/json11 -Ithird_party/linux/include -Ithird_party/snpe/include -Ithird_party -Imsgq sunnypilot/modeld/thneed/thneed_qcom2.cc",
-        "directory": "/data/openpilot",
-        "file": "/data/openpilot/sunnypilot/modeld/thneed/thneed_qcom2.cc",
-        "output": "/data/openpilot/sunnypilot/modeld/thneed/thneed_qcom2.os"
-    },
-    {
-        "command": "clang++ -o sunnypilot/modeld/runners/thneedmodel.o -c -std=c++1z -DQCOM2 -mcpu=cortex-a57 -DSUNNYPILOT -g -fPIC -O2 -Wunused -Werror -Wshadow -Wno-unknown-warning-option -Wno-inconsistent-missing-override -Wno-c99-designator -Wno-reorder-init-list -Wno-vla-cxx-extension -DQCOM2 -mcpu=cortex-a57 -DSUNNYPILOT -Ithird_party/opencl/include -I. -Ithird_party/acados/include -Ithird_party/acados/include/blasfeo/include -Ithird_party/acados/include/hpipm/include -Ithird_party/catch2/include -Ithird_party/libyuv/include -Ithird_party/json11 -Ithird_party/linux/include -Ithird_party/snpe/include -Ithird_party -Imsgq sunnypilot/modeld/runners/thneedmodel.cc",
-        "directory": "/data/openpilot",
-        "file": "/data/openpilot/sunnypilot/modeld/runners/thneedmodel.cc",
-        "output": "/data/openpilot/sunnypilot/modeld/runners/thneedmodel.o"
-    },
-    {
-        "command": "clang++ -o sunnypilot/modeld/runners/thneedmodel_pyx.o -c -std=c++1z -DQCOM2 -mcpu=cortex-a57 -DSUNNYPILOT -DTRANSFORM_PATH=\\\"/data/openpilot/sunnypilot/modeld/transforms/transform.cl\\\" -DLOADYUV_PATH=\\\"/data/openpilot/sunnypilot/modeld/transforms/loadyuv.cl\\\" -g -fPIC -O2 -Wunused -Wshadow -Wno-unknown-warning-option -Wno-inconsistent-missing-override -Wno-c99-designator -Wno-reorder-init-list -Wno-vla-cxx-extension -DQCOM2 -mcpu=cortex-a57 -DSUNNYPILOT -Wno-#warnings -Wno-shadow -Wno-deprecated-declarations -Ithird_party/opencl/include -I. -Ithird_party/acados/include -Ithird_party/acados/include/blasfeo/include -Ithird_party/acados/include/hpipm/include -Ithird_party/catch2/include -Ithird_party/libyuv/include -Ithird_party/json11 -Ithird_party/linux/include -Ithird_party/snpe/include -Ithird_party -Imsgq -I/usr/include/python3.12 -I/usr/local/venv/lib/python3.12/site-packages/numpy/_core/include sunnypilot/modeld/runners/thneedmodel_pyx.cpp",
-        "directory": "/data/openpilot",
-        "file": "/data/openpilot/sunnypilot/modeld/runners/thneedmodel_pyx.cpp",
-        "output": "/data/openpilot/sunnypilot/modeld/runners/thneedmodel_pyx.o"
-    },
-    {
-        "command": "clang++ -o sunnypilot/modeld_v2/models/commonmodel.o -c -std=c++1z -DQCOM2 -mcpu=cortex-a57 -DSUNNYPILOT -DTRANSFORM_PATH=\\\"/data/openpilot/sunnypilot/modeld_v2/transforms/transform.cl\\\" -DLOADYUV_PATH=\\\"/data/openpilot/sunnypilot/modeld_v2/transforms/loadyuv.cl\\\" -g -fPIC -O2 -Wunused -Werror -Wshadow -Wno-unknown-warning-option -Wno-inconsistent-missing-override -Wno-c99-designator -Wno-reorder-init-list -Wno-vla-cxx-extension -DQCOM2 -mcpu=cortex-a57 -DSUNNYPILOT -Ithird_party/opencl/include -I. -Ithird_party/acados/include -Ithird_party/acados/include/blasfeo/include -Ithird_party/acados/include/hpipm/include -Ithird_party/catch2/include -Ithird_party/libyuv/include -Ithird_party/json11 -Ithird_party/linux/include -Ithird_party/snpe/include -Ithird_party -Imsgq sunnypilot/modeld_v2/models/commonmodel.cc",
-        "directory": "/data/openpilot",
-        "file": "/data/openpilot/sunnypilot/modeld_v2/models/commonmodel.cc",
-        "output": "/data/openpilot/sunnypilot/modeld_v2/models/commonmodel.o"
-    },
-    {
-        "command": "clang++ -o sunnypilot/modeld_v2/transforms/loadyuv.o -c -std=c++1z -DQCOM2 -mcpu=cortex-a57 -DSUNNYPILOT -DTRANSFORM_PATH=\\\"/data/openpilot/sunnypilot/modeld_v2/transforms/transform.cl\\\" -DLOADYUV_PATH=\\\"/data/openpilot/sunnypilot/modeld_v2/transforms/loadyuv.cl\\\" -g -fPIC -O2 -Wunused -Werror -Wshadow -Wno-unknown-warning-option -Wno-inconsistent-missing-override -Wno-c99-designator -Wno-reorder-init-list -Wno-vla-cxx-extension -DQCOM2 -mcpu=cortex-a57 -DSUNNYPILOT -Ithird_party/opencl/include -I. -Ithird_party/acados/include -Ithird_party/acados/include/blasfeo/include -Ithird_party/acados/include/hpipm/include -Ithird_party/catch2/include -Ithird_party/libyuv/include -Ithird_party/json11 -Ithird_party/linux/include -Ithird_party/snpe/include -Ithird_party -Imsgq sunnypilot/modeld_v2/transforms/loadyuv.cc",
-        "directory": "/data/openpilot",
-        "file": "/data/openpilot/sunnypilot/modeld_v2/transforms/loadyuv.cc",
-        "output": "/data/openpilot/sunnypilot/modeld_v2/transforms/loadyuv.o"
-    },
-    {
-        "command": "clang++ -o sunnypilot/modeld_v2/transforms/transform.o -c -std=c++1z -DQCOM2 -mcpu=cortex-a57 -DSUNNYPILOT -DTRANSFORM_PATH=\\\"/data/openpilot/sunnypilot/modeld_v2/transforms/transform.cl\\\" -DLOADYUV_PATH=\\\"/data/openpilot/sunnypilot/modeld_v2/transforms/loadyuv.cl\\\" -g -fPIC -O2 -Wunused -Werror -Wshadow -Wno-unknown-warning-option -Wno-inconsistent-missing-override -Wno-c99-designator -Wno-reorder-init-list -Wno-vla-cxx-extension -DQCOM2 -mcpu=cortex-a57 -DSUNNYPILOT -Ithird_party/opencl/include -I. -Ithird_party/acados/include -Ithird_party/acados/include/blasfeo/include -Ithird_party/acados/include/hpipm/include -Ithird_party/catch2/include -Ithird_party/libyuv/include -Ithird_party/json11 -Ithird_party/linux/include -Ithird_party/snpe/include -Ithird_party -Imsgq sunnypilot/modeld_v2/transforms/transform.cc",
-        "directory": "/data/openpilot",
-        "file": "/data/openpilot/sunnypilot/modeld_v2/transforms/transform.cc",
-        "output": "/data/openpilot/sunnypilot/modeld_v2/transforms/transform.o"
-    },
-    {
-        "command": "clang++ -o sunnypilot/modeld_v2/models/commonmodel_pyx.o -c -std=c++1z -DQCOM2 -mcpu=cortex-a57 -DSUNNYPILOT -DTRANSFORM_PATH=\\\"/data/openpilot/sunnypilot/modeld_v2/transforms/transform.cl\\\" -DLOADYUV_PATH=\\\"/data/openpilot/sunnypilot/modeld_v2/transforms/loadyuv.cl\\\" -g -fPIC -O2 -Wunused -Wshadow -Wno-unknown-warning-option -Wno-inconsistent-missing-override -Wno-c99-designator -Wno-reorder-init-list -Wno-vla-cxx-extension -DQCOM2 -mcpu=cortex-a57 -DSUNNYPILOT -Wno-#warnings -Wno-shadow -Wno-deprecated-declarations -Ithird_party/opencl/include -I. -Ithird_party/acados/include -Ithird_party/acados/include/blasfeo/include -Ithird_party/acados/include/hpipm/include -Ithird_party/catch2/include -Ithird_party/libyuv/include -Ithird_party/json11 -Ithird_party/linux/include -Ithird_party/snpe/include -Ithird_party -Imsgq -I/usr/include/python3.12 -I/usr/local/venv/lib/python3.12/site-packages/numpy/_core/include sunnypilot/modeld_v2/models/commonmodel_pyx.cpp",
-        "directory": "/data/openpilot",
-        "file": "/data/openpilot/sunnypilot/modeld_v2/models/commonmodel_pyx.cpp",
-        "output": "/data/openpilot/sunnypilot/modeld_v2/models/commonmodel_pyx.o"
     },
     {
         "command": "clang++ -o sunnypilot/selfdrive/locationd/models/generated/live.os -c -std=c++1z -DQCOM2 -mcpu=cortex-a57 -DSUNNYPILOT -g -fPIC -O2 -Wunused -Werror -Wshadow -Wno-unknown-warning-option -Wno-inconsistent-missing-override -Wno-c99-designator -Wno-reorder-init-list -Wno-vla-cxx-extension -DQCOM2 -mcpu=cortex-a57 -DSUNNYPILOT -fPIC -Ithird_party/opencl/include -I. -Ithird_party/acados/include -Ithird_party/acados/include/blasfeo/include -Ithird_party/acados/include/hpipm/include -Ithird_party/catch2/include -Ithird_party/libyuv/include -Ithird_party/json11 -Ithird_party/linux/include -Ithird_party/snpe/include -Ithird_party -Imsgq sunnypilot/selfdrive/locationd/models/generated/live.cpp",

@@ -1,8 +1,9 @@
-from tinygrad import Tensor, dtypes, Context, GlobalCounters
-dtypes.default_float = dtypes.float16
+from tinygrad import Tensor, dtypes, GlobalCounters
 from tinygrad.dtype import to_dtype
-from tinygrad.helpers import getenv
-from test.test_softmax_fusion import single_kernel_softmax
+from tinygrad.helpers import getenv, Context
+from test.runtime.test_softmax_fusion import single_kernel_softmax
+
+Context(DEFAULT_FLOAT=dtypes.float16).__enter__()
 
 if __name__ == "__main__":
   # softmax in bert layers
@@ -13,6 +14,5 @@ if __name__ == "__main__":
 
   # test single kernel softmax
   GlobalCounters.reset()
-  with Context(DONT_GROUP_REDUCES=1):
-    single_kernel_softmax(t, -1, acc_dtype).realize()
+  single_kernel_softmax(t, -1, acc_dtype).realize()
 

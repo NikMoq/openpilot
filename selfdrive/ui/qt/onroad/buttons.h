@@ -20,7 +20,6 @@ public:
 
 private:
   void paintEvent(QPaintEvent *event) override;
-  void changeMode();
 
   Params params;
 

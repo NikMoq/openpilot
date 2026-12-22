@@ -28,4 +28,5 @@ private:
   OnroadScreenBrightnessControl *onroadScreenBrightnessControl = nullptr;
   Brightness *brightness;
   OptionControlSP *interactivityTimeout;
+  OptionControlSP *screenSaverTimeout = nullptr;
 };

@@ -918,6 +918,8 @@ struct ControlsState @0x97ff69c53601abf1 {
     saturated @7 :Bool;
     actualLateralAccel @9 :Float32;
     desiredLateralAccel @10 :Float32;
+    version @11 :Int32;  # torque tune, see TorqueControlTune
+    desiredLateralJerk @12 :Float32;
    }
 
   struct LateralLQRState {
@@ -1234,6 +1236,10 @@ struct DriverAssistance {
   rightLaneDeparture @1 :Bool;
 
   # FCW, AEB, etc. will go here
+}
+
+struct LateralManeuverPlan {
+  desiredCurvature @0 :Float32;  # 1/m
 }
 
 struct LongitudinalPlan @0xe00b5b3eba12876c {
@@ -2170,6 +2176,8 @@ struct DriverStateV2 {
     occludedProb @10 :Float32;
     readyProb @11 :List(Float32);
     notReadyProb @12 :List(Float32);
+    phoneProb @13 :Float32;
+    sleepProb @14 :Float32;
   }
 }
 
@@ -2598,6 +2606,7 @@ struct Event {
     userBookmark @93 :UserBookmark;
     bookmarkButton @148 :UserBookmark;
     audioFeedback @149 :AudioFeedback;
+    lateralManeuverPlan @150 :LateralManeuverPlan;
 
     # *********** debug ***********
     testJoystick @52 :Joystick;

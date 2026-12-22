@@ -79,7 +79,6 @@ def control(monkeypatch):
       return self.name
   buttons = Buttons
   custom = NS(LongitudinalPlanSP=NS(SpeedLimit=NS(Source=source, AssistState=state),
-                                  DynamicExperimentalControl=NS(DynamicExperimentalControlState=NS()),
                                   LongitudinalPlanSource=NS(cruise="cruise", sccVision="sccVision", sccMap="sccMap",
                                                             speedLimitAssist="speedLimitAssist")),
               OnroadEventSP=NS(EventName=NS(speedLimitChanged=1, speedLimitActive=2, speedLimitPreActive=3, speedLimitPending=4)),
@@ -105,8 +104,8 @@ def control(monkeypatch):
   stub('opendbc.car', structs=NS(CarParams=object, CarParamsSP=object))
   logs = []
   stub('openpilot.common.swaglog', cloudlog=NS(info=lambda *args: logs.append(args)))
-  stub('openpilot.sunnypilot.models.helpers', get_active_bundle=lambda: None)
-  stub('openpilot.sunnypilot.selfdrive.controls.lib.dec.dec', DynamicExperimentalController=object)
+  stub('openpilot.selfdrive.controls.lib.curve_speed', CurveSpeed=object)
+  stub('openpilot.sunnypilot.selfdrive.controls.lib.stop_hold', StopHold=object)
   stub('openpilot.sunnypilot.selfdrive.controls.lib.e2e_alerts_helper', E2EAlertsHelper=object)
   stub('openpilot.sunnypilot.selfdrive.controls.lib.smart_cruise_control.smart_cruise_control', SmartCruiseControl=object)
   base = 'openpilot.sunnypilot.selfdrive.controls.lib.'
@@ -921,13 +920,11 @@ def real_wire_controls(control, monkeypatch):
   c.sm['liveMapDataSP'] = real_custom.LiveMapDataSP.new_message(**vars(c.lmd))
   c.cs, c.lmd = cs, c.sm['liveMapDataSP']
   c.planner.events_sp.to_msg = lambda: []
-  c.planner.dec = NS(mode=lambda: 'acc', enabled=lambda: False, active=lambda: False)
   c.planner.e2e_alerts_helper = NS(green_light_alert=False, lead_depart_alert=False)
   for branch in (c.planner.scc.vision, c.planner.scc.map):
     branch.state, branch.is_enabled, branch.is_active = 'disabled', False, False
     branch.current_lat_acc = branch.max_pred_lat_acc = 0.
   module = sys.modules['openpilot.sunnypilot.selfdrive.controls.lib.longitudinal_planner']
-  monkeypatch.setattr(module, 'DecState', real_custom.LongitudinalPlanSP.DynamicExperimentalControl.DynamicExperimentalControlState)
   messages = []
   monkeypatch.setattr(module.messaging, 'new_message', lambda _: NS(valid=True, longitudinalPlanSP=real_custom.LongitudinalPlanSP.new_message()), raising=False)
   def publish():

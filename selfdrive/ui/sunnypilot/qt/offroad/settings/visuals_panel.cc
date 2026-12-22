@@ -90,6 +90,20 @@ VisualsPanel::VisualsPanel(QWidget *parent) : QWidget(parent) {
       "",
       false,
     },
+    {
+      "TorqueBar",
+      tr("Steering Torque Bar"),
+      tr("Show at the bottom of the screen how much of the available steering torque is used. It turns orange near the limit."),
+      "",
+      false,
+    },
+    {
+      "RocketFuel",
+      tr("Acceleration Bar"),
+      tr("Show a bar on the left edge of the screen: green when speeding up, red when slowing down."),
+      "",
+      false,
+    },
   };
 
   // Add regular toggles first

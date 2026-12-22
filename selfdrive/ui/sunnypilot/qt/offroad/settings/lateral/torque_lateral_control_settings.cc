@@ -20,6 +20,24 @@ TorqueLateralControlSettings::TorqueLateralControlSettings(QWidget *parent) : QW
   main_layout->addWidget(back, 0, Qt::AlignLeft);
 
   ListWidget *list = new ListWidget(this, false);
+
+  jerkAwareToggle = new ParamControlSP("LateralJerkTorqueController", tr("Lateral Jerk Torque Controller"),
+    tr("Looks ahead at planned steering to reduce sudden corrections, so the wheel moves more smoothly through turns. Does not work together with NNLC."),
+    "../assets/offroad/icon_blank.png", this);
+  list->addItem(jerkAwareToggle);
+
+  tuneVersionBtn = new ButtonControlSP(tr("Torque Control Tune Version"), tr("SELECT"),
+    tr("Our tune is the one this car was set up with. v0 and v1 come from sunnypilot 1.0 and were not tried on this car: the steering will feel different."), this);
+  connect(tuneVersionBtn, &ButtonControlSP::clicked, [=]() {
+    const QStringList tunes{tr("Ours (default)"), "v0", "v1"};
+    const QString picked = MultiOptionDialog::getSelection(tr("Torque Control Tune Version"), tunes, tuneVersionBtn->property("tune").toString(), this);
+    if (picked.isEmpty()) return;
+    if (picked == tunes[0]) params.remove("TorqueControlTune");
+    else params.put("TorqueControlTune", picked == "v0" ? "0.0" : "1.0");
+    updateToggles(offroad);
+  });
+  list->addItem(tuneVersionBtn);
+
   // param, title, desc, icon
   std::vector<std::tuple<QString, QString, QString, QString>> toggle_defs{
     {
@@ -73,6 +91,14 @@ void TorqueLateralControlSettings::updateToggles(bool _offroad) {
 
   toggles["LiveTorqueParamsToggle"]->setEnabled(_offroad);
   toggles["LiveTorqueParamsRelaxedToggle"]->setEnabled(_offroad && live_toggle);
+
+  jerkAwareToggle->setEnabled(_offroad && !params.getBool("NeuralNetworkLateralControl"));
+  jerkAwareToggle->refresh();
+  const std::string tune = params.get("TorqueControlTune");
+  const QString tune_name = tune.empty() ? tr("Ours (default)") : (QString::fromStdString(tune).toFloat() == 0 ? "v0" : "v1");
+  tuneVersionBtn->setProperty("tune", tune_name);
+  tuneVersionBtn->setValue(tune_name);
+  tuneVersionBtn->setEnabled(_offroad);
 
   torqueLateralControlCustomParams->setEnabled(_offroad);
   torqueLateralControlCustomParams->refresh();

@@ -700,6 +700,11 @@ This is the time after which settings UI closes automatically if user is not int
         <source>s</source>
         <translation>с</translation>
     </message>
+    <message><source>Screen Saver</source><translation>Заставка</translation></message>
+    <message><source>When parked, show a moving logo before the screen turns off.</source><translation>На стоянке показывать движущийся логотип, прежде чем экран погаснет.</translation></message>
+    <message><source>Screen Saver Time</source><translation>Время заставки</translation></message>
+    <message><source>How long the screen saver runs before the screen turns off.</source><translation>Сколько работает заставка до выключения экрана.</translation></message>
+    <message><source>min</source><translation>мин</translation></message>
 </context>
 <context>
     <name>DriveStats</name>
@@ -733,17 +738,6 @@ This is the time after which settings UI closes automatically if user is not int
     <message>
         <source>camera starting</source>
         <translation>запуск камеры</translation>
-    </message>
-</context>
-<context>
-    <name>ExperimentalModeButton</name>
-    <message>
-        <source>EXPERIMENTAL MODE ON</source>
-        <translation>ЭКСПЕРИМЕНТАЛЬНЫЙ РЕЖИМ ВКЛ.</translation>
-    </message>
-    <message>
-        <source>CHILL MODE ON</source>
-        <translation>СПОКОЙНЫЙ РЕЖИМ ВКЛ.</translation>
     </message>
 </context>
 <context>
@@ -798,6 +792,8 @@ This is the time after which settings UI closes automatically if user is not int
         <source>Enable this toggle to block lane change when road edge is detected on the stalk actuated side.</source>
         <translation>Запрещать перестроение, если край дороги обнаружен со стороны включённого поворотника.</translation>
     </message>
+    <message><source>Block Lane Change: Road Edge</source><translation>Не перестраиваться за край дороги</translation></message>
+    <message><source>Do not start an automatic lane change towards a road edge. A nudge on the steering wheel still starts it.</source><translation>Не начинать автоматическое перестроение в сторону края дороги. Толчок рулём всё равно его запустит.</translation></message>
 </context>
 <context>
     <name>MadsSettings</name>
@@ -3186,6 +3182,10 @@ Reboot Required.</source>
     <message><source>sunnypilot longitudinal control may come in a future update.</source><translation>Продольное управление sunnypilot может появиться в будущем обновлении.</translation></message>
     <message><source>An alpha version of sunnypilot longitudinal control can be tested, along with Experimental mode, on non-release branches.</source><translation>Альфа-версию продольного управления sunnypilot и экспериментальный режим можно проверять в ветках, не предназначенных для выпуска.</translation></message>
     <message><source>Enable the sunnypilot longitudinal control (alpha) toggle to allow Experimental mode.</source><translation>Включите продольное управление sunnypilot (альфа), чтобы разрешить экспериментальный режим.</translation></message>
+    <message><source>Initial Max Speed</source><translation>Начальная скорость круиза</translation></message>
+    <message><source>Max speed when engaging. If you are already driving faster, your current speed is used. Needs sunnypilot longitudinal control: with the car's own ACC the car decides.</source><translation>Уставка при включении. Если вы уже едете быстрее, берётся текущая скорость. Работает только с продольным управлением sunnypilot: со штатным ACC уставку выбирает машина.</translation></message>
+    <message><source>km/h</source><translation>км/ч</translation></message>
+    <message><source>mph</source><translation>миль/ч</translation></message>
 </context>
 <context>
     <name>TogglesPanelSP</name>
@@ -3655,6 +3655,10 @@ This feature must be used along with SLC, and/or V-TSC, and/or M-TSC.</source>
 Bottom</source><translation>Справа &amp;&amp;
 снизу</translation></message>
     <message><source>This feature requires sunnypilot longitudinal control to be available.</source><translation>Для этой функции требуется поддержка продольного управления sunnypilot.</translation></message>
+    <message><source>Steering Torque Bar</source><translation>Шкала момента на руле</translation></message>
+    <message><source>Show at the bottom of the screen how much of the available steering torque is used. It turns orange near the limit.</source><translation>Внизу экрана показывает, какая часть доступного момента используется. У предела становится оранжевой.</translation></message>
+    <message><source>Acceleration Bar</source><translation>Шкала ускорения</translation></message>
+    <message><source>Show a bar on the left edge of the screen: green when speeding up, red when slowing down.</source><translation>Полоса у левого края экрана: зелёная при разгоне, красная при замедлении.</translation></message>
 </context>
 <context>
     <name>WiFiPromptWidget</name>
@@ -3747,6 +3751,11 @@ Bottom</source><translation>Справа &amp;&amp;
     <message><source>sunnypilot Longitudinal Control (Alpha)</source><translation>Продольное управление sunnypilot (альфа)</translation></message>
     <message><source>WARNING: sunnypilot longitudinal control is in alpha for this car and will disable Automatic Emergency Braking (AEB).</source><translation>ВНИМАНИЕ: продольное управление sunnypilot на этом автомобиле находится на стадии альфа-тестирования и отключит автоматическое экстренное торможение (AEB).</translation></message>
     <message><source>On this car, sunnypilot defaults to the car's built-in ACC instead of sunnypilot's longitudinal control. Enable this to switch to sunnypilot longitudinal control. Enabling Experimental mode is recommended when enabling sunnypilot longitudinal control alpha.</source><translation>По умолчанию на этом автомобиле используется штатный ACC вместо продольного управления sunnypilot. Включите этот параметр для перехода на продольное управление sunnypilot. При использовании его альфа-версии рекомендуется включить экспериментальный режим.</translation></message>
+    <message><source>Lateral Maneuver Mode</source><translation>Режим поперечных манёвров</translation></message>
+    <message><source>Test mode: on the next drive the car itself makes short steering maneuvers at 32 and 48 km/h. Use only on an empty, straight and flat road. Camera and map features are off during the test. Turns itself off after the drive.</source><translation>Проверочный режим: в следующей поездке машина сама делает короткие манёвры рулём на 32 и 48 км/ч. Только на пустой прямой и ровной дороге. Камеры и карта на это время отключаются. После поездки выключается сам.</translation></message>
+    <message><source>UI Debug Mode</source><translation>Отладка интерфейса</translation></message>
+    <message><source>Show screen updates per second and touch points.</source><translation>Показывает частоту обновления экрана и точки касания.</translation></message>
+    <message><source>On this car, sunnypilot defaults to the car's built-in ACC instead of sunnypilot's longitudinal control. Enable this to switch to sunnypilot longitudinal control.</source><translation>На этой машине sunnypilot использует штатный ACC. Включите, чтобы перейти на продольное управление sunnypilot.</translation></message>
 </context>
 
 <context>
@@ -4003,9 +4012,6 @@ DEPARTING</source><translation>АВТО ВПЕРЕДИ
     <message><source>Clear Model Cache</source><translation>Очистить кэш моделей</translation></message>
     <message><source>CLEAR</source><translation>ОЧИСТИТЬ</translation></message>
     <message><source>Driving Model</source><translation>Модель вождения</translation></message>
-    <message><source>Navigation Model</source><translation>Модель навигации</translation></message>
-    <message><source>Vision Model</source><translation>Модель компьютерного зрения</translation></message>
-    <message><source>Policy Model</source><translation>Модель принятия решений</translation></message>
     <message><source>Use Lane Turn Desires</source><translation>Планирование поворотов по поворотнику</translation></message>
     <message><source>Adjust Lane Turn Speed</source><translation>Макс. скорость планирования поворота</translation></message>
     <message><source>Set the maximum speed for lane turn desires. Default is 19 %1.</source><translation>Задайте максимальную скорость планирования поворота по поворотнику. По умолчанию — 19 %1.</translation></message>
@@ -4040,9 +4046,17 @@ The default software delay value is 0.2</source><translation>Настройка 
     <message><source>on Metered</source><translation>через лимитную сеть</translation></message>
     <message><source>Cancel</source><translation>Отмена</translation></message>
     <message><source>If you’re driving at 20 mph (32 km/h) or below and have your blinker on, the car will plan a turn in that direction at the nearest drivable path. This prevents situations (like at red lights) where the car might plan the wrong turn direction.</source><translation>На скорости до 32 км/ч (20 миль/ч) включённый поворотник задаёт направление поворота по ближайшей доступной траектории. Это помогает избежать выбора неверного направления, например при ожидании на красный свет.</translation></message>
-    <message><source>Firehose (Default)</source><translation>Firehose (по умолчанию)</translation></message>
+    <message><source>Scarab (Default)</source><translation>Scarab (по умолчанию)</translation></message>
     <message><source>MB</source><translation>МБ</translation></message>
     <message><source> - (Updated: </source><translation> — (обновлено: </translation></message>
+    <message><source>CANCEL</source><translation>ОТМЕНА</translation></message>
+    <message><source>  verifying - %1</source><translation>  проверка — %1</translation></message>
+    <message><source>, %1 MB/s</source><translation>, %1 МБ/с</translation></message>
+    <message><source>Blendful (Alpha)</source><translation>Blendful — ближе к центру полосы (альфа)</translation></message>
+    <message><source>Gently pulls the model's path towards the lane center when lane lines are visible. Does not act in turns and lane changes, and steps back when the model goes around something.</source><translation>Мягко подтягивает траекторию модели к центру полосы, когда видна разметка. Не действует при повороте на перекрёстке и перестроении, отступает, когда модель что-то объезжает.</translation></message>
+    <message><source>Adjust Camera Offset</source><translation>Смещение камеры</translation></message>
+    <message><source>Virtually shifts the camera, so the car keeps to another place in the lane: + moves it to the left, - to the right.</source><translation>Виртуально сдвигает камеру, и машина держится в другом месте полосы: плюс — левее, минус — правее.</translation></message>
+    <message><source>cm</source><translation>см</translation></message>
 </context>
 
 <context>
@@ -4332,6 +4346,12 @@ Default: %1. Custom HTTPS sources do not use the backup. Source and direction da
     <message><source>Less strict settings when using Self-Tune. This allows torqued to be more forgiving when learning values.</source><translation>Менее строгие условия самообучения: служба torqued принимает больше значений при обучении.</translation></message>
     <message><source>Enable Custom Tuning</source><translation>Своя настройка управления</translation></message>
     <message><source>Enables custom tuning for Torque lateral control. Modifying Lateral Acceleration Factor and Friction below will override the offline values indicated in the YAML files within "opendbc/car/torque_data". The values will also be used live when "Manual Real-Time Tuning" toggle is enabled.</source><translation>Включает свою настройку поперечного управления по моменту. Коэффициент бокового ускорения и трение ниже заменяют значения из YAML-файлов в «opendbc/car/torque_data». При включённой «Ручной настройке в реальном времени» значения также применяются во время работы.</translation></message>
+    <message><source>Lateral Jerk Torque Controller</source><translation>Плавное руление с упреждением</translation></message>
+    <message><source>Looks ahead at planned steering to reduce sudden corrections, so the wheel moves more smoothly through turns. Does not work together with NNLC.</source><translation>Смотрит вперёд по траектории и убирает резкие поправки: руль в поворотах идёт плавнее. Не работает вместе с NNLC.</translation></message>
+    <message><source>Torque Control Tune Version</source><translation>Версия настройки момента</translation></message>
+    <message><source>SELECT</source><translation>ВЫБРАТЬ</translation></message>
+    <message><source>Our tune is the one this car was set up with. v0 and v1 come from sunnypilot 1.0 and were not tried on this car: the steering will feel different.</source><translation>Наша — та, под которую настроена эта машина. v0 и v1 — из sunnypilot 1.0, на этой машине не проверены: руль будет вести себя иначе.</translation></message>
+    <message><source>Ours (default)</source><translation>Наша (по умолчанию)</translation></message>
 </context>
 
 <context>
@@ -4492,5 +4512,11 @@ Default: %1. Custom HTTPS sources do not use the backup. Source and direction da
     <message><source>auto</source><translation>авто</translation></message>
     <message><source>direct</source><translation>напрямую</translation></message>
     <message><source>What the device sends to your server by itself: nothing, drive logs, or logs and road camera video. Logs go up during the drive; video is recorded only in "Logs + video" (about 160 MB per minute of driving) and is sent when the car is parked. When space runs out, the device deletes video before logs.</source><translation>Что устройство само отправляет на ваш сервер: ничего, логи поездок или логи и видео с камер. Логи уходят прямо в поездке; видео пишется только в режиме «Логи + видео» (около 160 МБ на минуту езды) и отправляется на стоянке. Когда кончается место, сначала удаляется видео, логи — последними.</translation></message>
+</context>
+<context>
+    <name>BlinkerPauseLateralSettings</name>
+    <message><source>Post-Blinker Delay</source><translation>Задержка после поворотника</translation></message>
+    <message><source>Delay before lateral control resumes after the turn signal ends.</source><translation>Через сколько секунд после выключения поворотника вернётся руление.</translation></message>
+    <message><source>s</source><translation>с</translation></message>
 </context>
 </TS>

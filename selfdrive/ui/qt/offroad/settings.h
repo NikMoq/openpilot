@@ -88,6 +88,10 @@ protected:
   Params params;
   std::map<std::string, ParamControl*> toggles;
   ButtonParamControl *long_personality_setting;
+#ifdef SUNNYPILOT
+  OptionControlSP *initial_cruise_speed = nullptr;
+  void updateInitialCruiseSpeed();
+#endif
 
   virtual void updateToggles();
 };

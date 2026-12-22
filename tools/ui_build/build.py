@@ -143,7 +143,7 @@ def main():
   flags = ["-std=c++17", "-fPIC", "-O2", "-pthread", "-DSUNNYPILOT", "-DQT_NO_DEBUG",
            "-DQT_MESSAGELOGCONTEXT", "-Wno-deprecated-declarations", "-Wno-c99-designator", "-I" + str(build), "-I.",
            "-Imsgq_repo", "-Ithird_party", "-Ithird_party/json11", "-Ithird_party/qrcode", "-Ithird_party/linux/include",
-           "-Ithird_party/libyuv/include", "-Ithird_party/snpe/include", "-Ithird_party/acados/include",
+           "-Ithird_party/libyuv/include", "-Ithird_party/acados/include",
            "-Ithird_party/opencl/include", *qt_flags]
   if args.device:
     flags += ["-DQCOM2", "-mcpu=cortex-a57"]

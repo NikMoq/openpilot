@@ -65,15 +65,6 @@ LongitudinalPanel::LongitudinalPanel(QWidget *parent) : QWidget(parent) {
                  : tr("Use ICBM to reduce the ACC target before a camera, applying the standard offset once. Uses the downloaded camera database, reliable GPS and installed offline OSM maps. Runtime does not require a network connection. Road speed limits are excluded in camera mode. In-zone ACC button changes do not cancel the camera target or replace the saved pre-camera setting. Pedals retain normal priority. Proven passage restores the pre-camera setting. Reaction distance and offset are under Speed Limit."), "", this);
   list->addItem(speedCameraControlEnabled);
 
-  dynamicExperimentalControl = new ParamControlSP(
-    "DynamicExperimentalControl",
-    tr("Dynamic Experimental Control (DEC)"),
-    tr("Enable toggle to allow the model to determine when to use sunnypilot ACC or sunnypilot End to End Longitudinal."),
-    "",
-    this
-  );
-  list->addItem(dynamicExperimentalControl);
-
   SmartCruiseControlVision = new ParamControl(
     "SmartCruiseControlVision",
     russian_help ? QStringLiteral("Скорость в поворотах — камера") : tr("Smart Cruise Control - Vision"),
@@ -178,23 +169,19 @@ void LongitudinalPanel::refresh(bool _offroad) {
     if (has_longitudinal_control || has_icbm) {
       // enable Custom ACC Increments when long is available and is not PCM cruise
       customAccIncrement->setEnabled(((has_longitudinal_control && !is_pcm_cruise) || has_icbm) && offroad);
-      dynamicExperimentalControl->setEnabled(has_longitudinal_control);
       SmartCruiseControlVision->setEnabled(true);
       SmartCruiseControlMap->setEnabled(true);
     } else {
       params.remove("CustomAccIncrementsEnabled");
-      params.remove("DynamicExperimentalControl");
       params.remove("SmartCruiseControlVision");
       params.remove("SmartCruiseControlMap");
       customAccIncrement->setEnabled(false);
-      dynamicExperimentalControl->setEnabled(false);
       SmartCruiseControlVision->setEnabled(false);
       SmartCruiseControlMap->setEnabled(false);
     }
 
     intelligentCruiseButtonManagement->refresh();
     customAccIncrement->refresh();
-    dynamicExperimentalControl->refresh();
     SmartCruiseControlVision->refresh();
     SmartCruiseControlMap->refresh();
   } else {

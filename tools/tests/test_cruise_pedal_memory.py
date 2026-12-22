@@ -166,7 +166,7 @@ def test_other_stock_modes_keep_existing_feedback_behavior(make_helper, mode):
 def test_non_pcm_openpilot_long_keeps_existing_lifecycle(make_helper):
   helper = make_helper(pcm=False, pcm_speed=True, openpilot_long=True)
   cs = NS(vEgo=130 / 3.6, buttonEvents=[])
-  helper.initialize_v_cruise(cs, experimental_mode=False, dynamic_experimental_control=False)
+  helper.initialize_v_cruise(cs, initial_speed=40)
   assert drive(helper, enabled=False, stock=79, brake=True) == pytest.approx((130, 130))
   assert drive(helper, enabled=False, available=False) == (255, 255)
 

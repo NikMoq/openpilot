@@ -58,7 +58,7 @@ ModelsPanel::ModelsPanel(QWidget *parent) : QWidget(parent) {
 
   const auto current_model = GetActiveModelName();
   currentModelLblBtn = new ButtonControlSP(tr("Current Model"), tr("SELECT"), "", this);
-  currentModelLblBtn->setValue(current_model == DEFAULT_MODEL ? tr("Firehose (Default)") : current_model);
+  currentModelLblBtn->setValue(current_model == DEFAULT_MODEL ? tr("Scarab (Default)") : current_model);
 
   connect(currentModelLblBtn, &ButtonControlSP::clicked, this, &ModelsPanel::handleCurrentModelLblBtnClicked);
   connect(uiState(), &UIState::offroadTransition, [=](bool offroad) {
@@ -81,27 +81,29 @@ ModelsPanel::ModelsPanel(QWidget *parent) : QWidget(parent) {
 
   list->addItem(clearModelCacheBtn);
 
-  // Create progress bars for downloads
+  // Every bundle of the current model list is a single file
   supercomboProgressBar = createProgressBar(this);
   QString supercomboType = tr("Driving Model");
   supercomboFrame = createModelDetailFrame(this, supercomboType, supercomboProgressBar);
   list->addItem(supercomboFrame);
 
-  navigationProgressBar = createProgressBar(this);
-  QString navigationType = tr("Navigation Model");
-  navigationFrame = createModelDetailFrame(this, navigationType, navigationProgressBar);
-  list->addItem(navigationFrame);
-
-  visionProgressBar = createProgressBar(this);
-  QString visionType = tr("Vision Model");
-  visionFrame = createModelDetailFrame(this, visionType, visionProgressBar);
-  list->addItem(visionFrame);
-
-  policyProgressBar = createProgressBar(this);
-  QString policyType = tr("Policy Model");
-  policyFrame = createModelDetailFrame(this, policyType, policyProgressBar);
-  list->addItem(policyFrame);
   list->addItem(horizontal_line());
+
+  // Blendful and camera offset
+  list->addItem(new ParamControlSP("Blendful", tr("Blendful (Alpha)"),
+    tr("Gently pulls the model's path towards the lane center when lane lines are visible. Does not act in turns and lane changes, and steps back when the model goes around something."),
+    "../assets/offroad/icon_shell.png"));
+
+  camera_offset_control = new OptionControlSP("CameraOffset", tr("Adjust Camera Offset"),
+    tr("Virtually shifts the camera, so the car keeps to another place in the lane: + moves it to the left, - to the right."),
+    "", {-35, 35}, 1, false, nullptr, true, true);
+  auto refresh_camera_offset = [=]() {
+    camera_offset_control->setLabel(QString::number(QString::fromStdString(params.get("CameraOffset")).toFloat() * 100, 'f', 0) + " " + tr("cm"));
+  };
+  connect(camera_offset_control, &OptionControlSP::updateLabels, refresh_camera_offset);
+  refresh_camera_offset();
+  camera_offset_control->showDescription();
+  list->addItem(camera_offset_control);
 
   // Lane Turn Desire toggle
   lane_turn_desire_toggle = new ParamControlSP("LaneTurnDesire", tr("Use Lane Turn Desires"),
@@ -188,9 +190,6 @@ void ModelsPanel::refreshLaneTurnValueControl() {
  */
 void ModelsPanel::handleBundleDownloadProgress() {
   supercomboFrame->setVisible(false);
-  visionFrame->setVisible(false);
-  policyFrame->setVisible(false);
-  navigationFrame->setVisible(false);
 
   using DS = cereal::ModelManagerSP::DownloadStatus;
   if (!model_manager.hasSelectedBundle() && !model_manager.hasActiveBundle()) {
@@ -208,27 +207,7 @@ void ModelsPanel::handleBundleDownloadProgress() {
   for (const auto &model: models) {
     QString modelName = QString::fromStdString(bundle.getDisplayName());
 
-    QProgressBar *progressBar = nullptr;
-    QFrame *modelFrame = nullptr;
-
-    switch (model.getType()) {
-      case cereal::ModelManagerSP::Model::Type::SUPERCOMBO:
-        progressBar = supercomboProgressBar;
-        modelFrame = supercomboFrame;
-        break;
-      case cereal::ModelManagerSP::Model::Type::NAVIGATION:
-        progressBar = navigationProgressBar;
-        modelFrame = navigationFrame;
-        break;
-      case cereal::ModelManagerSP::Model::Type::VISION:
-        progressBar = visionProgressBar;
-        modelFrame = visionFrame;
-        break;
-      case cereal::ModelManagerSP::Model::Type::POLICY:
-        progressBar = policyProgressBar;
-        modelFrame = policyFrame;
-        break;
-    }
+    QProgressBar *progressBar = supercomboProgressBar;
 
     const auto &progress = model.getArtifact().getDownloadProgress();
     QString line;
@@ -236,7 +215,16 @@ void ModelsPanel::handleBundleDownloadProgress() {
     if (progress.getStatus() == cereal::ModelManagerSP::DownloadStatus::DOWNLOADING) {
       progressBar->setStyleSheet(progressStyleActive);
       progressBar->setValue(progress.getProgress());
-      progressBar->setFormat(QString("  %1% - %2").arg(static_cast<int>(progress.getProgress())).arg(modelName));
+      QString format = QString("  %1% - %2").arg(static_cast<int>(progress.getProgress())).arg(modelName);
+      if (progress.getSpeed() > 0) {
+        format += tr(", %1 MB/s").arg(progress.getSpeed() / (1024.0 * 1024.0), 0, 'f', 1);
+      }
+      progressBar->setFormat(format);
+      device()->resetInteractiveTimeout();
+    } else if (progress.getStatus() == cereal::ModelManagerSP::DownloadStatus::VERIFYING) {
+      progressBar->setStyleSheet(progressStyleActive);
+      progressBar->setValue(progress.getProgress());
+      progressBar->setFormat(tr("  verifying - %1").arg(modelName));
       device()->resetInteractiveTimeout();
     } else if (progress.getStatus() == cereal::ModelManagerSP::DownloadStatus::DOWNLOADED) {
       progressBar->setStyleSheet(progressStyleDone);
@@ -251,10 +239,7 @@ void ModelsPanel::handleBundleDownloadProgress() {
       progressBar->setStyleSheet(progressStyleInactive);
       progressBar->setFormat(tr("  pending - %1").arg(modelName));
     }
-    // keep navigation hidden for now to avoid confusion
-    if (model.getType() != cereal::ModelManagerSP::Model::Type::NAVIGATION) {
-      modelFrame->setVisible(true);
-    }
+    supercomboFrame->setVisible(true);
   }
   prev_download_status = download_status;
 }
@@ -304,6 +289,13 @@ void ModelsPanel::updateModelManagerState() {
  * Displays available bundles, allows selection, and initiates download
  */
 void ModelsPanel::handleCurrentModelLblBtnClicked() {
+  if (isDownloading()) {
+    // the downloaded part is kept, choosing the same model again resumes it
+    params.remove("ModelManager_DownloadIndex");
+    currentModelLblBtn->setEnabled(false);
+    return;
+  }
+
   currentModelLblBtn->setEnabled(false);
   currentModelLblBtn->setValue(tr("Fetching models..."));
 
@@ -372,11 +364,11 @@ void ModelsPanel::handleCurrentModelLblBtnClicked() {
   }
 
   items.insert(0, TreeFolder{"", {
-    TreeNode{"", tr("Firehose (Default)"), DEFAULT_MODEL, -1}
+    TreeNode{"", tr("Scarab (Default)"), DEFAULT_MODEL, -1}
   }});
 
   const QString activeModelCaption = GetActiveModelInternalName();
-  currentModelLblBtn->setValue(activeModelCaption == DEFAULT_MODEL ? tr("Firehose (Default)") : activeModelCaption);
+  currentModelLblBtn->setValue(activeModelCaption == DEFAULT_MODEL ? tr("Scarab (Default)") : activeModelCaption);
 
   const QString selectedBundleRef = TreeOptionDialog::getSelection(
     tr("Select a Model"), items, GetActiveModelRef(), QString("ModelManager_Favs"), this);
@@ -416,9 +408,10 @@ void ModelsPanel::updateLabels() {
 
   updateModelManagerState();
   handleBundleDownloadProgress();
-  currentModelLblBtn->setEnabled(!is_onroad && !isDownloading());
+  currentModelLblBtn->setEnabled(!is_onroad && !(isDownloading() && params.get("ModelManager_DownloadIndex").empty()));
+  currentModelLblBtn->setText(isDownloading() ? tr("CANCEL") : tr("SELECT"));
   const QString activeModelCaption = GetActiveModelInternalName();
-  currentModelLblBtn->setValue(activeModelCaption == DEFAULT_MODEL ? tr("Firehose (Default)") : activeModelCaption);
+  currentModelLblBtn->setValue(activeModelCaption == DEFAULT_MODEL ? tr("Scarab (Default)") : activeModelCaption);
 
   // Update lagdToggle description with current value
   QString desc = tr("Enable this for the car to learn and adapt its steering response time. "

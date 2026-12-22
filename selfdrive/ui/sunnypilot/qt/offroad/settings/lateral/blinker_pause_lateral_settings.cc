@@ -15,6 +15,11 @@ BlinkerPauseLateralSettings::BlinkerPauseLateralSettings(const QString &param, c
   connect(pauseLateralSpeed, &OptionControlSP::updateLabels, this, &BlinkerPauseLateralSettings::refresh);
   addItem(pauseLateralSpeed);
 
+  reengageDelay = new OptionControlSP("BlinkerLateralReengageDelay", tr("Post-Blinker Delay"),
+                                      tr("Delay before lateral control resumes after the turn signal ends."), "", {0, 10}, 1);
+  connect(reengageDelay, &OptionControlSP::updateLabels, this, &BlinkerPauseLateralSettings::refresh);
+  addItem(reengageDelay);
+
   refresh();
 }
 
@@ -24,4 +29,5 @@ void BlinkerPauseLateralSettings::refresh() {
   const QString unit = is_metric ? "km/h" : "mph";
 
   pauseLateralSpeed->setLabel(option + " " + unit);
+  reengageDelay->setLabel(QString::number(std::atoi(params.get("BlinkerLateralReengageDelay").c_str())) + " " + tr("s"));
 }

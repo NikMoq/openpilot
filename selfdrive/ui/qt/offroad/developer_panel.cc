@@ -30,13 +30,21 @@ DeveloperPanel::DeveloperPanel(SettingsWindow *parent) : ListWidget(parent) {
   });
   addItem(longManeuverToggle);
 
+  latManeuverToggle = new ParamControl("LateralManeuverMode", tr("Lateral Maneuver Mode"),
+    tr("Test mode: on the next drive the car itself makes short steering maneuvers at 32 and 48 km/h. Use only on an empty, straight and flat road. Camera and map features are off during the test. Turns itself off after the drive."), "");
+  latManeuverToggle->setConfirmation(true, false);
+  addItem(latManeuverToggle);
+
+  uiDebugToggle = new ParamControl("ShowDebugInfo", tr("UI Debug Mode"), tr("Show screen updates per second and touch points."), "");
+  addItem(uiDebugToggle);
+
   experimentalLongitudinalToggle = new ParamControl(
     "AlphaLongitudinalEnabled",
     tr("sunnypilot Longitudinal Control (Alpha)"),
     QString("<b>%1</b><br><br>%2")
       .arg(tr("WARNING: sunnypilot longitudinal control is in alpha for this car and will disable Automatic Emergency Braking (AEB)."))
       .arg(tr("On this car, sunnypilot defaults to the car's built-in ACC instead of sunnypilot's longitudinal control. "
-              "Enable this to switch to sunnypilot longitudinal control. Enabling Experimental mode is recommended when enabling sunnypilot longitudinal control alpha.")),
+              "Enable this to switch to sunnypilot longitudinal control.")),
     ""
   );
   experimentalLongitudinalToggle->setConfirmation(true, false);
@@ -61,7 +69,7 @@ void DeveloperPanel::updateToggles(bool _offroad) {
      * - visible, and
      * - during onroad & offroad states
      */
-    if (btn != experimentalLongitudinalToggle) {
+    if (btn != experimentalLongitudinalToggle && btn != uiDebugToggle) {
       btn->setEnabled(_offroad);
     }
   }

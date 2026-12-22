@@ -8,6 +8,7 @@
 #pragma once
 
 #include "selfdrive/ui/qt/onroad/hud.h"
+#include "selfdrive/ui/sunnypilot/qt/onroad/hud_bars.h"
 #include "selfdrive/ui/sunnypilot/qt/offroad/settings/longitudinal/speed_limit/helpers.h"
 #include "selfdrive/ui/sunnypilot/qt/onroad/developer_ui/developer_ui.h"
 #include "selfdrive/ui/sunnypilot/camera_countdown.h"
@@ -54,6 +55,7 @@ private:
   camera_ui::Countdown cameraCountdown;
   std::optional<int> cameraRemaining;
   Params params;
+  HudBars hudBars;
   void drawText(QPainter &p, int x, int y, const QString &text, QColor color = Qt::white);
   void drawRightDevUI(QPainter &p, int x, int y);
   int drawRightDevUIElement(QPainter &p, int x, int y, const QString &value, const QString &label, const QString &units, QColor &color);

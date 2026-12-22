@@ -32,5 +32,7 @@ private:
   bool offroad;
   std::map<std::string, ParamControlSP*> toggles;
 
+  ParamControlSP *jerkAwareToggle;
+  ButtonControlSP *tuneVersionBtn;
   TorqueLateralControlCustomParams *torqueLateralControlCustomParams;
 };

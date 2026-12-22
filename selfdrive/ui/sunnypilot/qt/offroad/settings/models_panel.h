@@ -72,14 +72,9 @@ private:
   ButtonControlSP *currentModelLblBtn;
   ParamControlSP *lagd_toggle_control;
   OptionControlSP *delay_control;
+  OptionControlSP *camera_offset_control;
   QProgressBar *supercomboProgressBar;
   QFrame *supercomboFrame;
-  QProgressBar *navigationProgressBar;
-  QFrame *navigationFrame;
-  QProgressBar *visionProgressBar;
-  QFrame *visionFrame;
-  QProgressBar *policyProgressBar;
-  QFrame *policyFrame;
   Params params;
   ButtonControlSP *clearModelCacheBtn;
   ButtonControlSP *refreshAvailableModelsBtn;

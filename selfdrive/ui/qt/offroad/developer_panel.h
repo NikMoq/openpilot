@@ -17,6 +17,8 @@ protected:
   ParamControl* adbToggle;
   ParamControl* joystickToggle;
   ParamControl* longManeuverToggle;
+  ParamControl* latManeuverToggle;
+  ParamControl* uiDebugToggle;
   ParamControl* experimentalLongitudinalToggle;
   bool is_release;
   bool offroad = false;

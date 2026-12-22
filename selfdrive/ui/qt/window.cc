@@ -41,7 +41,14 @@ MainWindow::MainWindow(QWidget *parent, HomeWindow *hw, SettingsWindow *sw) :
       closeSettings();
     }
   });
+#ifdef SUNNYPILOT
+  screenSaver = new ScreenSaver(this);
+  debugOverlay = new DebugOverlay(this);
+#endif
   QObject::connect(device(), &Device::interactiveTimeout, [=]() {
+#ifdef SUNNYPILOT
+    screenSaver->start();
+#endif
     if (main_layout->currentWidget() == settingsWindow) {
       closeSettings();
     }
@@ -100,6 +107,11 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event) {
       bool timerExpired = (s_sp->scene.onroadScreenOffTimer == 0);
       ignore |= (onroadScreenControl and started and timerExpired);
       s_sp->reset_onroad_sleep_timer();
+      debugOverlay->touch(event);
+      if (screenSaver->isVisible() && event->type() != QEvent::MouseMove) {
+        screenSaver->stop();
+        ignore = true;  // the touch only wakes the screen
+      }
 #endif
 
       break;

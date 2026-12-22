@@ -70,6 +70,12 @@ class EventsSP(EventsBase):
     return custom.OnroadEventSP.Event
 
 
+def lateral_maneuver_alert(CP: car.CarParams, CS: car.CarState, sm: messaging.SubMaster, metric: bool, soft_disable_time: int, personality) -> Alert:
+  ad = sm['alertDebug']
+  size = AlertSize.mid if ad.alertText2 else AlertSize.small
+  return Alert(ad.alertText1, ad.alertText2, AlertStatus.normal, size, Priority.LOW, VisualAlert.none, AudibleAlert.none, 0.2)
+
+
 EVENTS_SP: dict[int, dict[str, Alert | AlertCallbackType]] = {
   # sunnypilot
   EventNameSP.lkasEnable: {
@@ -163,10 +169,6 @@ EVENTS_SP: dict[int, dict[str, Alert | AlertCallbackType]] = {
     ET.NO_ENTRY: NoEntryAlert('Несогласованность рулевого управления'),
   },
 
-  EventNameSP.experimentalModeSwitched: {
-    ET.WARNING: NormalPermanentAlert('Экспериментальный режим переключён', duration=1.5)
-  },
-
   EventNameSP.wrongCarModeAlertOnly: {
     ET.WARNING: wrong_car_mode_alert,
   },
@@ -181,6 +183,19 @@ EVENTS_SP: dict[int, dict[str, Alert | AlertCallbackType]] = {
       "",
       AlertStatus.normal, AlertSize.small,
       Priority.LOW, VisualAlert.none, AudibleAlert.none, 1.),
+  },
+
+  EventNameSP.lateralManeuver: {
+    ET.WARNING: lateral_maneuver_alert,
+    ET.PERMANENT: NormalPermanentAlert('Режим поперечных манёвров', 'Убедитесь, что дорога свободна'),
+  },
+
+  EventNameSP.laneChangeRoadEdge: {
+    ET.WARNING: Alert(
+      "Перестроение невозможно: край дороги",
+      "",
+      AlertStatus.userPrompt, AlertSize.small,
+      Priority.LOW, VisualAlert.none, AudibleAlert.prompt, 0.1),
   },
 
   EventNameSP.laneTurnRight: {

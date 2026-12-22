@@ -27,13 +27,6 @@ TogglesPanel::TogglesPanel(SettingsWindow *parent) : ListWidget(parent) {
       true,
     },
     {
-      "ExperimentalMode",
-      tr("Experimental Mode"),
-      "",
-      "../assets/icons/experimental_white.svg",
-      false,
-    },
-    {
       "DisengageOnAccelerator",
       tr("Disengage on Accelerator Pedal"),
       tr("When enabled, pressing the accelerator pedal will disengage sunnypilot."),
@@ -116,11 +109,14 @@ TogglesPanel::TogglesPanel(SettingsWindow *parent) : ListWidget(parent) {
     }
   }
 
-  // Toggles with confirmation dialogs
-#ifndef SUNNYPILOT
-  toggles["ExperimentalMode"]->setActiveIcon("../assets/icons/experimental.svg");
+#ifdef SUNNYPILOT
+  initial_cruise_speed = new OptionControlSP("InitialCruiseSpeedKph", tr("Initial Max Speed"),
+    tr("Max speed when engaging. If you are already driving faster, your current speed is used. Needs sunnypilot longitudinal control: with the car's own ACC the car decides."),
+    "", {40, 145}, 5);
+  QObject::connect(initial_cruise_speed, &OptionControlSP::updateLabels, this, &TogglesPanel::updateInitialCruiseSpeed);
+  addItem(initial_cruise_speed);
+  updateInitialCruiseSpeed();
 #endif
-  toggles["ExperimentalMode"]->setConfirmation(true, true);
 }
 
 void TogglesPanel::updateState(const UIState &s) {
@@ -153,57 +149,29 @@ void TogglesPanel::showEvent(QShowEvent *event) {
 }
 
 void TogglesPanel::updateToggles() {
-  auto experimental_mode_toggle = toggles["ExperimentalMode"];
-  const QString e2e_description = QString("%1<br>"
-                                          "<h4>%2</h4><br>"
-                                          "%3<br>"
-                                          "<h4>%4</h4><br>"
-                                          "%5<br>")
-                                  .arg(tr("sunnypilot defaults to driving in <b>chill mode</b>. Experimental mode enables <b>alpha-level features</b> that aren't ready for chill mode. Experimental features are listed below:"))
-                                  .arg(tr("End-to-End Longitudinal Control"))
-                                  .arg(tr("Let the driving model control the gas and brakes. sunnypilot will drive as it thinks a human would, including stopping for red lights and stop signs. "
-                                          "Since the driving model decides the speed to drive, the set speed will only act as an upper bound. This is an alpha quality feature; "
-                                          "mistakes should be expected."))
-                                  .arg(tr("New Driving Visualization"))
-                                  .arg(tr("The driving visualization will transition to the road-facing wide-angle camera at low speeds to better show some turns. The Experimental mode logo will also be shown in the top right corner."));
-
-  const bool is_release = params.getBool("IsReleaseBranch");
+  bool long_control = false, pcm_cruise = true;
   auto cp_bytes = params.get("CarParamsPersistent");
   if (!cp_bytes.empty()) {
     AlignedBuffer aligned_buf;
     capnp::FlatArrayMessageReader cmsg(aligned_buf.align(cp_bytes.data(), cp_bytes.size()));
     cereal::CarParams::Reader CP = cmsg.getRoot<cereal::CarParams>();
-
-    if (hasLongitudinalControl(CP)) {
-      // normal description and toggle
-      experimental_mode_toggle->setEnabled(true);
-      experimental_mode_toggle->setDescription(e2e_description);
-      long_personality_setting->setEnabled(true);
-    } else {
-      // no long for now
-      experimental_mode_toggle->setEnabled(false);
-      long_personality_setting->setEnabled(false);
-      params.remove("ExperimentalMode");
-
-      const QString unavailable = tr("Experimental mode is currently unavailable on this car since the car's stock ACC is used for longitudinal control.");
-
-      QString long_desc = unavailable + " " + \
-                          tr("sunnypilot longitudinal control may come in a future update.");
-      if (CP.getAlphaLongitudinalAvailable()) {
-        if (is_release) {
-          long_desc = unavailable + " " + tr("An alpha version of sunnypilot longitudinal control can be tested, along with Experimental mode, on non-release branches.");
-        } else {
-          long_desc = tr("Enable the sunnypilot longitudinal control (alpha) toggle to allow Experimental mode.");
-        }
-      }
-      experimental_mode_toggle->setDescription("<b>" + long_desc + "</b><br><br>" + e2e_description);
-    }
-
-    experimental_mode_toggle->refresh();
-  } else {
-    experimental_mode_toggle->setDescription(e2e_description);
+    long_control = hasLongitudinalControl(CP);
+    pcm_cruise = CP.getPcmCruise();
+    long_personality_setting->setEnabled(long_control);
   }
+#ifdef SUNNYPILOT
+  initial_cruise_speed->setEnabled(long_control && !pcm_cruise);
+  updateInitialCruiseSpeed();
+#endif
 }
+
+#ifdef SUNNYPILOT
+void TogglesPanel::updateInitialCruiseSpeed() {
+  const int kph = std::max(40, std::atoi(params.get("InitialCruiseSpeedKph").c_str()));
+  const bool metric = params.getBool("IsMetric");
+  initial_cruise_speed->setLabel(QString::number(metric ? kph : (int)std::nearbyint(kph * KM_TO_MILE)) + " " + (metric ? tr("km/h") : tr("mph")));
+}
+#endif
 
 DevicePanel::DevicePanel(SettingsWindow *parent) : ListWidget(parent) {
   setSpacing(50);

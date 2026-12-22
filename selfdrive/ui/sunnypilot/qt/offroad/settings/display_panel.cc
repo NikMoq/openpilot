@@ -51,6 +51,16 @@ DisplayPanel::DisplayPanel(QWidget *parent) : QWidget(parent) {
   });
   list->addItem(interactivityTimeout);
 
+  list->addItem(horizontal_line());
+
+  // Screen saver
+  list->addItem(new ParamControlSP("ScreenSaverEnabled", tr("Screen Saver"),
+    tr("When parked, show a moving logo before the screen turns off."), "", this));
+  screenSaverTimeout = new OptionControlSP("ScreenSaverTimeout", tr("Screen Saver Time"),
+    tr("How long the screen saver runs before the screen turns off."), "", {60, 600}, 60);
+  connect(screenSaverTimeout, &OptionControlSP::updateLabels, [=]() { refresh(); });
+  list->addItem(screenSaverTimeout);
+
   sunnypilotScroller = new ScrollViewSP(list, this);
   vlayout->addWidget(sunnypilotScroller);
   main_layout->addWidget(sunnypilotScreen);
@@ -63,6 +73,7 @@ void DisplayPanel::showEvent(QShowEvent *event) {
 
 void DisplayPanel::refresh() {
   onroadScreenBrightnessControl->refresh();
+  screenSaverTimeout->setLabel(QString::number(std::max(60, std::atoi(params.get("ScreenSaverTimeout").c_str())) / 60) + " " + tr("min"));
 
   QString timeoutValue = QString::fromStdString(params.get("InteractivityTimeout"));
   if (timeoutValue == "0" || timeoutValue.isEmpty()) {

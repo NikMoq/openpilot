@@ -1,26 +1,20 @@
 import argparse
 import os
-import hashlib
 
 from openpilot.common.basedir import BASEDIR
 from openpilot.sunnypilot import get_file_hash
 
 DEFAULT_MODEL_NAME_PATH = os.path.join(BASEDIR, "common", "model.h")
 MODEL_HASH_PATH = os.path.join(BASEDIR, "sunnypilot", "models", "tests", "model_hash")
-VISION_ONNX_PATH = os.path.join(BASEDIR, "selfdrive", "modeld", "models", "driving_vision.onnx")
-POLICY_ONNX_PATH = os.path.join(BASEDIR, "selfdrive", "modeld", "models", "driving_policy.onnx")
+# compiled from the onnx by tools/model_port/build_models.sh, the 70 MB onnx itself is not kept in git
+DRIVING_PKL_PATH = os.path.join(BASEDIR, "selfdrive", "modeld", "models", "driving_tinygrad.pkl")
 
 
 def update_model_hash():
-  vision_hash = get_file_hash(VISION_ONNX_PATH)
-  policy_hash = get_file_hash(POLICY_ONNX_PATH)
-
-  combined_hash = hashlib.sha256((vision_hash + policy_hash).encode()).hexdigest()
-
   with open(MODEL_HASH_PATH, "w") as f:
-    f.write(combined_hash)
+    f.write(get_file_hash(DRIVING_PKL_PATH))
 
-  print(f"Generated and updated new combined model hash to {MODEL_HASH_PATH}")
+  print(f"Updated the model hash in {MODEL_HASH_PATH}")
 
 
 def get_current_default_model_name():

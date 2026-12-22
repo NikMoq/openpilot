@@ -6,13 +6,11 @@ See the LICENSE.md file in the root directory for more details.
 """
 
 import time
-
 import requests
-from requests.exceptions import (SSLError, RequestException, HTTPError)
+from requests.exceptions import RequestException
 from openpilot.common.params import Params
 from openpilot.common.swaglog import cloudlog
-from sunnypilot.models.helpers import is_bundle_version_compatible
-
+from openpilot.sunnypilot.models.helpers import is_bundle_version_compatible
 from cereal import custom
 
 
@@ -39,8 +37,6 @@ class ModelParser:
 
     model.type = model_data.get("type")
     model.artifact = ModelParser._parse_artifact(model_data.get("artifact", {}))
-    if metadata := model_data.get("metadata"):
-      model.metadata = ModelParser._parse_artifact(metadata)
     return model
 
   @staticmethod
@@ -116,39 +112,28 @@ class ModelCache:
 
 class ModelFetcher:
   """Handles fetching and caching of model data from remote source"""
-  MODEL_URL = "https://docs.sunnypilot.ai/driving_models_v8.json"
+  MODEL_URL = "https://raw.githubusercontent.com/sunnypilot/sunnypilot-models/refs/heads/gh-pages/docs/driving_models_v27.json"
 
   def __init__(self, params: Params):
     self.params = params
-    self.model_cache = ModelCache(params)
     self.model_parser = ModelParser()
+    self.model_cache = ModelCache(params)
 
   def _fetch_and_cache_models(self) -> list[custom.ModelManagerSP.ModelBundle] | None:
-    """Fetches fresh model data from remote and updates cache.
-    Returns None on transport errors. Raises on 404 and other fatal HTTP errors.
-    """
+    """Fetches fresh model data from remote and updates cache. Returns None on errors."""
     try:
       response = requests.get(self.MODEL_URL, timeout=10)
-
-      # Explicitly handle 404 differently
-      if response.status_code == 404:
-        cloudlog.error(f"Models URL returned 404 Not Found: {self.MODEL_URL}")
-        raise HTTPError(f"404 Not Found: {self.MODEL_URL}", response=response)
-
-      # Raise for any other 4xx/5xx
       response.raise_for_status()
 
       json_data = response.json()
-      self.model_cache.set(json_data)
-      cloudlog.debug("Successfully updated models cache")
-      return self.model_parser.parse_models(json_data)
+      parsed = self.model_parser.parse_models(json_data)
+      if parsed:
+        self.model_cache.set(json_data)
+        cloudlog.debug("Successfully updated models cache")
+      return parsed
 
-    except ConnectionError as e:
-      cloudlog.warning(f"DNS/connection error while fetching models: {e}")
-    except SSLError as e:
-      cloudlog.warning(f"SSL error while fetching models: {e}")
     except RequestException as e:
-      cloudlog.warning(f"Request transport error while fetching models: {e}")
+      cloudlog.warning(f"Failed to fetch models: {e}")
     except Exception as e:
       cloudlog.exception(f"Unexpected error fetching models: {e}")
 
@@ -157,31 +142,27 @@ class ModelFetcher:
   def get_available_bundles(self) -> list[custom.ModelManagerSP.ModelBundle]:
     """Gets the list of available models, with smart cache handling"""
     cached_data, is_expired = self.model_cache.get()
+    try:
+      cached_bundles = self.model_parser.parse_models(cached_data)
+    except Exception:
+      cloudlog.exception("Failed to parse cached models; refetching")
+      cached_bundles = []
 
-    if cached_data and not is_expired:
-      cloudlog.debug("Using valid cached models data")
-      return self.model_parser.parse_models(cached_data)
+    # no valid bundles: a cache from another manifest version (e.g. before this selector), refetch it
+    if cached_bundles and not is_expired:
+      return cached_bundles
 
     fetched_bundles = self._fetch_and_cache_models()
     if fetched_bundles is not None:
       return fetched_bundles
 
-    if not cached_data:
-      cloudlog.warning("Failed to fetch fresh data and no cache available")
-
     cloudlog.warning("Failed to fetch fresh data. Using expired cache as fallback")
-    return self.model_parser.parse_models(cached_data)
+    return cached_bundles
+
 
 if __name__ == "__main__":
-  params = Params()
-  model_fetcher = ModelFetcher(params)
-  bundles = model_fetcher.get_available_bundles()
-  for bundle in bundles:
+  for bundle in ModelFetcher(Params()).get_available_bundles():
     for model in bundle.models:
       model_overrides = {override.key: override.value for override in bundle.overrides}
-      # Print model details
       print(f"Bundle: {bundle.internalName}, Type: {model.type}, Status: {bundle.status}, Overrides: {model_overrides}")
-      # Print artifact details
       print(f"Artifact: {model.artifact.fileName}, Download URI: {model.artifact.downloadUri.uri}")
-      # Print metadata details
-      print(f"Metadata: {model.metadata.fileName}, Download URI: {model.metadata.downloadUri.uri}")

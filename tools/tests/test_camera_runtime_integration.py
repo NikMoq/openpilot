@@ -218,7 +218,7 @@ def write_camera(cache, kind, trusted, speed_kph=60):
 
 @dataclass
 class GivenMpcState:
-  """Explicit supplied-state boundary: DEC reads this counter; no solver runs."""
+  """Explicit supplied-state boundary: no solver runs."""
   crash_cnt: int = 0
 
 
@@ -227,7 +227,7 @@ def longitudinal(native_params):
   native_params.put('SpeedLimitMode', int(Mode.assist))
   native_params.put_bool('IsMetric', True)
   native_params.put_bool('UbloxAvailable', False)
-  for key in ('SmartCruiseControlMap', 'SmartCruiseControlVision', 'DynamicExperimentalControl',
+  for key in ('SmartCruiseControlMap', 'SmartCruiseControlVision',
               'GreenLightAlert', 'LeadDepartAlert'):
     native_params.put_bool(key, False)
   native_params.remove('ModelManager_ActiveBundle')
@@ -240,8 +240,8 @@ def longitudinal(native_params):
       cp_read = stack.enter_context(car.CarParams.from_bytes(cp.to_bytes()))
       cp_sp_read = stack.enter_context(custom.CarParamsSP.from_bytes(cp_sp.to_bytes()))
       planner = LongitudinalPlannerSP(cp_read, cp_sp_read, mpc)
-      assert planner.camera_compatible and planner.generation is None
-      assert planner.dec._mpc is mpc
+      assert planner.camera_compatible
+      planner.dt, planner.curve_speed = 0.05, None  # set by LongitudinalPlanner
       return planner
     yield construct
 
@@ -257,7 +257,6 @@ def run_longitudinal(planner, sm, plan_bus, *, user_cruise=USER_SPEED, now_s=Non
   planner.sla.update_car_state(sm['carState'])
   planner.camera.observe_car_state(sm['carState'])  # noqa: TID251 - latch shares Unix GPS clock
   planner.update(sm)
-  assert planner.dec._mpc_fcw_crash_cnt == planner.dec._mpc.crash_cnt
   target = planner.update_targets(sm, USER_SPEED, 0.0, user_cruise)
   publisher, receiver = plan_bus
   planner.publish_longitudinal_plan_sp(sm, publisher)

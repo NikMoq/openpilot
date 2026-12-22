@@ -14,11 +14,4 @@ class ExperimentalButtonSP : public ExperimentalButton {
 
 public:
   explicit ExperimentalButtonSP(QWidget *parent = nullptr);
-  void updateState(const UIState &s) override;
-
-private:
-  void drawButton(QPainter &p) override;
-
-  bool dynamic_experimental_control;
-  int dec_mpc_mode;
 };

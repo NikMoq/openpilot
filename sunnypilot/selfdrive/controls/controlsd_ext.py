@@ -4,6 +4,8 @@ Copyright (c) 2021-, Haibin Wen, sunnypilot, and a number of other contributors.
 This file is part of sunnypilot and is licensed under the MIT License.
 See the LICENSE.md file in the root directory for more details.
 """
+from importlib import import_module
+
 import cereal.messaging as messaging
 from cereal import log, custom
 
@@ -11,6 +13,8 @@ from opendbc.car import structs
 from openpilot.common.params import Params
 from openpilot.common.swaglog import cloudlog
 from openpilot.sunnypilot.selfdrive.controls.lib.blinker_pause_lateral import BlinkerPauseLateral
+
+TORQUE_TUNES = {0.0: "v0", 1.0: "v1"}
 
 
 class ControlsExt:
@@ -28,6 +32,14 @@ class ControlsExt:
 
     self.sm_services_ext = ['radarState', 'selfdriveStateSP']
     self.pm_services_ext = ['carControlSP']
+
+  def initialize_lateral_control(self, lac, CI):
+    """The torque tune picked in the menu; our own tune when none is."""
+    if self.CP.lateralTuning.which() == 'torque' and (tune := TORQUE_TUNES.get(self.params.get("TorqueControlTune"))):
+      cloudlog.warning(f"torque tune: {tune}")
+      module = import_module(f"openpilot.sunnypilot.selfdrive.controls.lib.latcontrol_torque_{tune}")
+      return module.LatControlTorque(self.CP, self.CP_SP, CI, 0.01)  # controlsd runs at 100 Hz
+    return lac
 
   def get_params_sp(self) -> None:
     self.blinker_pause_lateral.get_params()

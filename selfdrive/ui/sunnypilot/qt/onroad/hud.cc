@@ -183,6 +183,7 @@ void HudRendererSP::updateState(const UIState &s) {
   vEgo = car_state.getVEgo();
   aEgo = car_state.getAEgo();
   steeringTorqueEps = car_state.getSteeringTorqueEps();
+  hudBars.update(latActive ? actuators.getTorque() : 0.0f, aEgo, latActive);
 
   isStandstill = car_state.getStandstill();
   if (!s.scene.started) standstillElapsedTime = 0.0;
@@ -245,6 +246,8 @@ void HudRendererSP::draw(QPainter &p, const QRect &surface_rect) {
       drawSmartCruiseControlOnroadIcon(p, surface_rect, x_offset, y_scc_m, "SCC-M");
     }
     smartCruiseControlMapFrame = smartCruiseControlMapActive ? (smartCruiseControlMapFrame + 1) : 0;
+
+    hudBars.draw(p, surface_rect, devUiInfo == 2 ? 60 : 0);
 
     // Bottom Dev UI
     if (devUiInfo == 2) {

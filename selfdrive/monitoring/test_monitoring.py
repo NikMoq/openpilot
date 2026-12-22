@@ -2,7 +2,7 @@ import numpy as np
 
 from cereal import log
 from openpilot.common.realtime import DT_DMON
-from openpilot.selfdrive.monitoring.helpers import DriverMonitoring, DRIVER_MONITOR_SETTINGS
+from openpilot.selfdrive.monitoring.helpers import DistractedType, DriverMonitoring, DRIVER_MONITOR_SETTINGS
 
 EventName = log.OnroadEvent.EventName
 dm_settings = DRIVER_MONITOR_SETTINGS()
@@ -13,7 +13,7 @@ DISTRACTED_SECONDS_TO_RED = dm_settings._DISTRACTED_TIME + 1
 INVISIBLE_SECONDS_TO_ORANGE = dm_settings._AWARENESS_TIME - dm_settings._AWARENESS_PROMPT_TIME_TILL_TERMINAL + 1
 INVISIBLE_SECONDS_TO_RED = dm_settings._AWARENESS_TIME + 1
 
-def make_msg(face_detected, distracted=False, model_uncertain=False):
+def make_msg(face_detected, distracted=False, model_uncertain=False, phone=0., sleep=0.):
   ds = log.DriverStateV2.new_message()
   ds.leftDriverData.faceOrientation = [0., 0., 0.]
   ds.leftDriverData.facePosition = [0., 0.]
@@ -24,9 +24,8 @@ def make_msg(face_detected, distracted=False, model_uncertain=False):
   ds.leftDriverData.rightBlinkProb = 1. * distracted
   ds.leftDriverData.faceOrientationStd = [1.*model_uncertain, 1.*model_uncertain, 1.*model_uncertain]
   ds.leftDriverData.facePositionStd = [1.*model_uncertain, 1.*model_uncertain]
-  # TODO: test both separately when e2e is used
-  ds.leftDriverData.readyProb = [0., 0., 0., 0.]
-  ds.leftDriverData.notReadyProb = [0., 0.]
+  ds.leftDriverData.phoneProb = phone
+  ds.leftDriverData.sleepProb = sleep
   return ds
 
 
@@ -204,3 +203,17 @@ class TestMonitoring:
     assert EventName.driverUnresponsive in \
                               events[int((INVISIBLE_SECONDS_TO_RED-1+DT_DMON*d_status.settings._HI_STD_FALLBACK_TIME+0.1)/DT_DMON)].names
 
+  # engaged, eyes open and looking ahead, but on the phone / asleep per the model: same timeline as any distraction
+  def test_phone_and_sleep_alone_reach_red(self):
+    for kwargs, kind in (({'phone': 0.9}, DistractedType.DISTRACTED_PHONE), ({'sleep': 0.9}, DistractedType.DISTRACTED_SLEEP)):
+      msgs = [make_msg(True, **kwargs)] * int(TEST_TIMESPAN / DT_DMON)
+      events, d_status = self._run_seq(msgs, always_false, always_true, always_false)
+      assert d_status.distracted_types == [kind]
+      reference, _ = self._run_seq(always_distracted, always_false, always_true, always_false)
+      assert [e.names for e in events] == [e.names for e in reference]
+      assert EventName.driverDistracted in events[int(DISTRACTED_SECONDS_TO_RED / DT_DMON)].names
+
+  def test_phone_and_sleep_below_threshold_are_ignored(self):
+    msgs = [make_msg(True, phone=0.49, sleep=0.49)] * int(TEST_TIMESPAN / DT_DMON)
+    events, _ = self._run_seq(msgs, always_false, always_true, always_false)
+    self._assert_no_events(events)

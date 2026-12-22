@@ -33,6 +33,12 @@ LaneChangeSettings::LaneChangeSettings(QWidget* parent) : QWidget(parent) {
       tr("Toggle to enable a delay timer for seamless lane changes when blind spot monitoring (BSM) detects a obstructing vehicle, ensuring safe maneuvering."),
       "../assets/offroad/icon_blank.png",
     },
+    {
+      "RoadEdgeLaneChangeEnabled",
+      tr("Block Lane Change: Road Edge"),
+      tr("Do not start an automatic lane change towards a road edge. A nudge on the steering wheel still starts it."),
+      "../assets/offroad/icon_blank.png",
+    },
   };
 
   // Controls: Auto Lane Change Timer

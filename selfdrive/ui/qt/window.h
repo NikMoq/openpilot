@@ -9,6 +9,7 @@
 
 #ifdef SUNNYPILOT
 #include "selfdrive/ui/sunnypilot/ui.h"
+#include "selfdrive/ui/sunnypilot/qt/window_overlays.h"
 #endif
 
 class MainWindow : public QWidget {
@@ -29,4 +30,8 @@ private:
 
   QStackedLayout *main_layout;
   OnboardingWindow *onboardingWindow;
+#ifdef SUNNYPILOT
+  ScreenSaver *screenSaver = nullptr;
+  DebugOverlay *debugOverlay = nullptr;
+#endif
 };
