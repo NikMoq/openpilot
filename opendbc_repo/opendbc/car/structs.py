@@ -198,3 +198,4 @@ class CarControlSP:
 class CarStateSP:
   speedLimit: float = auto_field()
   radarGapStep: int = auto_field()
+  radarGapLevel: int = auto_field()

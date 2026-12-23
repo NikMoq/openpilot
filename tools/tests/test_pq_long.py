@@ -24,10 +24,14 @@ def make(alpha_long):
 class Car:
   def __init__(self, alpha_long=True):
     self.CI, self.packer, self.t = make(alpha_long), CANPacker("vw_pq"), 1_000_000_000
+    for _ in range(12):   # the parser knows a frame only after it was first asked for, the speed is 0 until then: a drive-off
+      self.step(active=False)
 
-  def step(self, awv=None, adr=2, gra=0, accel=1.0, active=True, state="pid"):
+  def step(self, awv=None, adr=2, gra=0, accel=1.0, active=True, state="pid", kph=20., hold=0):
     frames = [self.packer.make_can_msg("AWV", 2, awv or {}), self.packer.make_can_msg("ACC_System", 2, {"ACS_Sta_ADR": adr}),
-              self.packer.make_can_msg("Motor_2", 0, {"MO2_Sta_GRA": gra})]
+              self.packer.make_can_msg("Motor_2", 0, {"MO2_Sta_GRA": gra}),
+              self.packer.make_can_msg("Bremse_1", 0, {"BR1_Rad_kmh": kph}),
+              self.packer.make_can_msg("Bremse_5", 0, {"ESP_Autohold_active": hold})]
     sent = None
     for _ in range(4):
       self.t += 10_000_000
@@ -77,6 +81,14 @@ def test_never_accelerates_against_emergency_braking(bit):
 @pytest.mark.parametrize(("adr", "gra", "fault"), [(1, 1, False), (2, 0, False), (3, 0, True), (1, 3, True)])
 def test_radar_or_engine_fault_is_a_cruise_fault(adr, gra, fault):
   assert Car().step(adr=adr, gra=gra)[0].accFaulted is fault
+
+
+def test_drives_off_gently_until_the_hold_is_gone():
+  car = Car()
+  car.step(accel=-2.0, state="stopping", kph=0., hold=1)
+  sent = [car.step(accel=1.2, kph=0., hold=i % 2)[1] for i in range(10)] + [car.step(accel=1.2, kph=2., hold=1)[1] for _ in range(30)]
+  assert sent == pytest.approx([0.2] * 40, abs=0.003)
+  assert [car.step(accel=1.2, kph=4.)[1] for _ in range(50)][-1] == pytest.approx(1.2, abs=0.003)
 
 
 def test_stop_request():
@@ -133,14 +145,14 @@ def test_following_distance_as_in_openpilot_1_0():
   assert [follow(p) for p in (0, 1, 2)] == [1.25, 1.45, 1.45]
 
 
-@pytest.mark.parametrize("step", [0, 2, 5, 15])
-def test_radar_gap_step_is_read_in_standby(step):
+@pytest.mark.parametrize(("step", "level"), [(0, 1), (2, 1), (5, 3), (15, 5)])
+def test_radar_gap_and_its_distance_setting_are_read_in_standby(step, level):
   car = Car()
-  frame = car.packer.make_can_msg("ACC_GRA_Anzeige", 2, {"ACA_StaACC": 2, "ACA_gemZeitl": step})
+  frame = car.packer.make_can_msg("ACC_GRA_Anzeige", 2, {"ACA_StaACC": 2, "ACA_gemZeitl": step, "ACA_Zeitluecke": level})
   for _ in range(2):
     car.t += 10_000_000
     _, CS_SP = car.CI.update([(car.t, [(frame[0], bytes(frame[1]), frame[2])])])
-  assert CS_SP.radarGapStep == step
+  assert (CS_SP.radarGapStep, CS_SP.radarGapLevel) == (step, level)
 
 
 @pytest.mark.parametrize(("alpha_long", "enabled", "param"), [(True, True, 3), (True, False, 1), (False, True, 0)])

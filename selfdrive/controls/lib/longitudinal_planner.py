@@ -128,19 +128,20 @@ class LongitudinalPlanner(LongitudinalPlannerSP):
                   (output_a_target_e2e, LongitudinalPlanSource.e2e, output_should_stop_e2e)]
 
     output_a_target, self.mpc.source, _ = min(candidates, key=lambda c: c[0])
-    # a stopped car ahead with a large gap by the radar: pull up instead of standing where the car first stopped
-    pull_up = None
+    # a standing car ahead: one level stop at the radar's distance, no moves until it has gone about a metre
+    stop_behind = None
     if self.openpilot_longitudinal:
-      pull_up = self.gap_closer.update(self.pull_up_allowed(sm, reset_state), sm['carState'], sm['radarState'].leadOne,
-                                       sm['carStateSP'].radarGapStep)
-    if pull_up is not None:
-      output_a_target = min(pull_up, output_a_target) if self.gap_closer.braking else pull_up
+      stop_behind = self.stop_behind.update(self.pull_up_allowed(sm, reset_state), sm['carState'], sm['radarState'].leadOne,
+                                            sm['carStateSP'].radarGapStep, sm['carStateSP'].radarGapLevel, output_a_target,
+                                            output_a_target_e2e)
+    if stop_behind is not None:
+      output_a_target = stop_behind
       self.mpc.source = LongitudinalPlanSource.lead0
 
     # the car ahead drives off: go with it instead of waiting for the planner's own standing distance
     launch = None
     if self.openpilot_longitudinal:
-      launch = self.lead_launch.update(self.pull_up_allowed(sm, reset_state) and pull_up is None and
+      launch = self.lead_launch.update(self.pull_up_allowed(sm, reset_state) and stop_behind is None and
                                        not (cruise_should_stop or output_should_stop_e2e), sm['carState'],
                                        sm['radarState'].leadOne, output_a_target,
                                        min(self.a_cruise, sm['modelV2'].action.desiredAcceleration))
@@ -148,7 +149,10 @@ class LongitudinalPlanner(LongitudinalPlannerSP):
       output_a_target = min(launch, self.a_cruise)
       self.mpc.source = LongitudinalPlanSource.lead0
 
-    self.output_should_stop = pull_up is None and launch is None and any(should_stop for _, _, should_stop in candidates)
+    if stop_behind is not None:
+      self.output_should_stop = self.stop_behind.should_stop
+    else:
+      self.output_should_stop = launch is None and any(should_stop for _, _, should_stop in candidates)
     self.output_a_target = np.clip(output_a_target, ACCEL_MIN, ACCEL_MAX)
 
     self.v_desired_filter.x = self.v_desired_filter.x + self.dt * (self.output_a_target + a_prev) / 2.0

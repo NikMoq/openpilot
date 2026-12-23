@@ -279,10 +279,9 @@ def run_planner(monkeypatch, *, op_long, model_accel=0.0, model_stop=False, v_cr
           modelV2=model, liveParameters=log.LiveParametersData.new_message())
   sm.update(extra or {})
   if extra:
-    from openpilot.sunnypilot.selfdrive.controls.lib.gap_closer import GapCloser
     from openpilot.sunnypilot.selfdrive.controls.lib.lead_launch import LeadLaunch
-    planner.lead_launch = LeadLaunch()
-    planner.openpilot_longitudinal, planner.gap_closer, planner.source = True, GapCloser(), None
+    from openpilot.sunnypilot.selfdrive.controls.lib.stop_behind import StopBehind
+    planner.openpilot_longitudinal, planner.lead_launch, planner.stop_behind, planner.source = True, LeadLaunch(), StopBehind(), None
   for _ in range(frames):
     planner.update(sm)
   sent = {}
@@ -308,7 +307,7 @@ def test_planner_drives_off_with_the_car_ahead(monkeypatch, lead, model_accel, m
     carState=car.CarState.new_message(vEgo=0., standstill=True, vCruise=40.),
     radarState=log.RadarState.new_message(leadOne=dict(status=True, dRel=3.2, modelProb=0.99, **lead)),
     carControl=car.CarControl.new_message(longActive=True),
-    carStateSP=custom.CarStateSP.new_message(radarGapStep=2)), frames=300)
+    carStateSP=custom.CarStateSP.new_message(radarGapStep=2, radarGapLevel=1)), frames=300)
   if goes:
     assert plan.aTarget > 0.7 and not plan.shouldStop
   else:
@@ -323,10 +322,22 @@ def test_planner_pulls_up_to_a_stopped_car(monkeypatch):
       carState=car.CarState.new_message(vEgo=0., standstill=True, vCruise=40.),
       radarState=log.RadarState.new_message(leadOne=lead),
       carControl=car.CarControl.new_message(longActive=True),
-      carStateSP=custom.CarStateSP.new_message(radarGapStep=step)), frames=60))
+      carStateSP=custom.CarStateSP.new_message(radarGapStep=step, radarGapLevel=1)), frames=60))
   near, far = plans
   assert near.shouldStop and near.aTarget <= 0.
   assert not far.shouldStop and far.aTarget > 0.3 and far.longitudinalPlanSource == "lead0"
+
+
+@pytest.mark.parametrize(("v", "a", "step", "source"), [(2.0, -0.6, 4, "lead0"), (2.0, -0.6, 0, "e2e"), (8.0, -0.6, 4, "e2e")])
+def test_planner_stops_behind_a_standing_car_by_the_radar(monkeypatch, v, a, step, source):
+  """5.4 m by the camera, about 6.5 by the radar. Without its target or above 5 m/s the usual plan brakes as the model asks"""
+  plan = run_planner(monkeypatch, op_long=True, model_accel=-1.2, extra=dict(
+    carState=car.CarState.new_message(vEgo=v, aEgo=a, vCruise=40.),
+    radarState=log.RadarState.new_message(leadOne=dict(status=True, dRel=5.4, vLead=0.0, modelProb=0.99)),
+    carControl=car.CarControl.new_message(longActive=True),
+    carStateSP=custom.CarStateSP.new_message(radarGapStep=step, radarGapLevel=1)), frames=8)
+  assert plan.longitudinalPlanSource == source and not plan.shouldStop
+  assert -1.0 < plan.aTarget < -0.2 if source == "lead0" else plan.aTarget == pytest.approx(-1.2, abs=0.35)
 
 
 def test_planner_runs_with_the_stock_acc(monkeypatch):

@@ -3,12 +3,14 @@
 The planner waits until the gap reaches its own standing distance (4.8 m), so from a normal 3 m stop the car first crawled
 and then chased: 22.12.2026, 7 km/h against 15 after 6 s, the gap grew from 4 to 27 m, then almost full throttle.
 Only below 8 m/s, only while the car ahead is faster and not braking, never against the model's stop or the set speed.
+From a standstill only after the car ahead has gone half a metre: a shorter move is not worth releasing the brakes.
 """
 from openpilot.common.realtime import DT_MDL
 
 MIN_LEAD_PROB = 0.9
 START_DV = 0.5         # m/s the car ahead is faster by, to begin
 KEEP_DV = 0.1
+MOVED = 0.5            # m
 MIN_GAP = 2.0          # m
 STAND_GAP, TIME_GAP = 3.0, 0.9
 SPEED_GAIN, GAP_GAIN = 0.6, 0.25
@@ -22,6 +24,7 @@ LEAD_BRAKING = -0.3    # m/s2
 class LeadLaunch:
   def __init__(self, dt=DT_MDL):
     self.dt = dt
+    self.moved = 0.0
     self.reset()
 
   def reset(self):
@@ -31,9 +34,14 @@ class LeadLaunch:
 
   def update(self, active: bool, CS, lead, plan: float, limit: float) -> float | None:
     """At least this acceleration, None when the usual plan decides. plan: its request, limit: the lowest of model and cruise"""
+    if CS.vEgo > 0.1 or not lead.status or lead.vLead < KEEP_DV:
+      self.moved = 0.0
+    else:
+      self.moved += lead.vLead * self.dt
     ok = (active and not (CS.gasPressed or CS.brakePressed or CS.stockAeb or CS.stockFcw) and
           lead.status and lead.modelProb > MIN_LEAD_PROB and lead.dRel > MIN_GAP and lead.aLeadK > LEAD_BRAKING and
-          CS.vEgo < FADE_V[1] and limit > 0.0 and lead.vLead - CS.vEgo > (KEEP_DV if self.on else START_DV))
+          CS.vEgo < FADE_V[1] and limit > 0.0 and lead.vLead - CS.vEgo > (KEEP_DV if self.on else START_DV) and
+          (CS.vEgo > 0.1 or self.moved >= MOVED))
     if not ok:
       self.reset()
       return None

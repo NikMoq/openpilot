@@ -165,7 +165,7 @@ class CarController(CarControllerBase, IntelligentCruiseButtonManagementInterfac
         stopping = actuators.longControlState == LongCtrlState.stopping
         acc_shape = {}
         if self.CP.flags & VolkswagenFlags.PQ:
-          accel, tolerance, jerk = self.pq_acc_request.update(accel, stopping and CC.longActive, CS.out.standstill)
+          accel, tolerance, jerk = self.pq_acc_request.update(accel, stopping and CC.longActive, CS.out.standstill, CS.pq_hold_active)
           acc_shape = {"tolerance": tolerance, "jerk": jerk}
         if CS.out.stockAeb:
           accel = min(accel, 0.)  # the radar is braking for an emergency

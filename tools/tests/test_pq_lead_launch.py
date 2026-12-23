@@ -78,7 +78,64 @@ def test_stop_request_as_the_stock_radar():
   assert all(row == (-0.5, 0.0, 3.0) for row in sent[:44])     # level until the hold
   assert sent[50] == (-2.0, 0.2, 4.0) and sent[-1] == (-2.0, 0.2, 4.0)
   assert request.update(-2.0, True, False)[0] == -2.0          # rolls on a slope: the hold stays
-  assert request.update(0.6, False, False) == (0.6, 0.2, 3.0)
+  assert request.update(0.6, False, False) == (0.2, 0.2, 1.8)   # the hold is only just gone
+
+
+def drive_off(moves_at, hold_until, flicker=(), steps=150, accel=1.2):
+  request = PQAccRequest(0.02)
+  for _ in range(100):
+    request.update(-2.0, True, True, True)
+  return [request.update(accel, False, i < moves_at, i < hold_until or i in flicker) for i in range(steps)]
+
+
+def test_drives_off_as_the_stock_radar():
+  sent = drive_off(moves_at=50, hold_until=12)
+  assert all(row == (0.2, 0.2, 1.8) for row in sent[:50])      # one level until the car rolls
+  accel = [row[0] for row in sent]
+  assert accel[52] > 0.2 and accel[-1] == 1.2 and max(b - a for a, b in zip(accel, accel[1:], strict=False)) < 0.04
+
+
+def test_no_more_while_the_hold_is_not_gone_for_good():
+  # 15:55:02, the hold flickers until the wheels turn; 18:33:36, it stays on in motion
+  assert all(row[0] == 0.2 for row in drive_off(moves_at=36, hold_until=12, flicker=(14, 16, 18, 20, 30, 37))[:46])
+  assert all(row[0] == 0.2 for row in drive_off(moves_at=36, hold_until=150))
+
+
+def test_uphill_start_asks_for_more_after_a_while():
+  accel = [row[0] for row in drive_off(moves_at=400, hold_until=12, steps=300)]
+  assert accel[155] == 0.2 and accel[-1] == 1.2
+
+
+def test_braking_ends_the_drive_off_at_once():
+  request = PQAccRequest(0.02)
+  assert request.update(1.0, False, True, True)[0] == 0.2
+  assert request.update(-0.7, False, False, False) == pytest.approx((-0.7, 0.0, 3.0))
+  assert request.update(0.05, False, True, False)[0] == 0.05    # never more than asked for
+
+
+@pytest.mark.parametrize("stopping", [False, True])
+def test_no_more_request_after_a_short_braking_while_the_hold_goes(stopping):
+  # the engine must not leave its ACC braking and come back to it before the hold is gone
+  request = PQAccRequest(0.02)
+  request.update(-2.0, True, True, True)
+  assert request.update(1.0, False, True, True)[0] == 0.2
+  assert [request.update(-0.7, stopping, False, False)[0] for _ in range(5)] == [-0.7] * 5
+  assert [request.update(1.0, False, False, False)[0] for _ in range(12)] == [0.2] * 12
+  assert [request.update(1.0, False, False, False)[0] for _ in range(40)][-1] == 1.0
+
+
+def test_braking_after_the_hold_ends_the_drive_off():
+  request = PQAccRequest(0.02)
+  request.update(1.0, False, True, True)
+  assert [request.update(-0.7, False, False, False)[0] for _ in range(25)] == [-0.7] * 25
+  assert request.update(1.0, False, False, False) == (1.0, 0.2, 3.0)
+
+
+def test_a_long_stand_without_a_wish_to_go_does_not_open_the_limit():
+  request = PQAccRequest(0.02)
+  for _ in range(500):
+    request.update(-0.1, False, True, False)
+  assert [request.update(1.0, False, True, False)[0] for _ in range(100)] == [0.2] * 100
 
 
 def test_a_car_that_does_not_stop_gets_the_full_ramp():

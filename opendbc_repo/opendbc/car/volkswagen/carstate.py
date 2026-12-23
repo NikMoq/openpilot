@@ -16,6 +16,7 @@ class CarState(CarStateBase):
     self.CCP = CarControllerParams(CP)
     self.button_states = {button.event_type: False for button in self.CCP.BUTTONS}
     self.esp_hold_confirmation = False
+    self.pq_hold_active = False
     self.upscale_lead_car_signal = False
     self.eps_stock_values = False
     self.icbm_feedback_snapshot = {
@@ -169,6 +170,7 @@ class CarState(CarStateBase):
     # Update gas, brakes, and gearshift.
     ret.gasPressed = pt_cp.vl["Motor_3"]["Fahrpedal_Rohsignal"] > 0
     ret.brake = pt_cp.vl["Bremse_5"]["BR5_Bremsdruck"] / 250.0  # FIXME: this is pressure in Bar, not sure what OP expects
+    self.pq_hold_active = bool(pt_cp.vl["Bremse_5"]["ESP_Autohold_active"])
     ret.brakePressed = bool(pt_cp.vl["Motor_2"]["MO2_BLS"])
     ret.parkingBrake = bool(pt_cp.vl["Kombi_1"]["Bremsinfo"])
 
@@ -240,7 +242,9 @@ class CarState(CarStateBase):
     ret.buttonEvents = self.create_button_events(pt_cp, self.CCP.BUTTONS)
     self.gra_stock_values = pt_cp.vl["GRA_Neu"]
     # The radar keeps measuring the gap to the car ahead in standby (15 steps, 0 without a target)
+    # The width of the steps depends on the distance setting it shows (1-5)
     ret_sp.radarGapStep = int(ext_cp.vl["ACC_GRA_Anzeige"]["ACA_gemZeitl"])
+    ret_sp.radarGapLevel = int(ext_cp.vl["ACC_GRA_Anzeige"]["ACA_Zeitluecke"])
     # Native mLicht_2 (0x631): the radar reads only these two bits; the lead target frame copies them (default 0).
     self.mlicht_2_bits = (int(pt_cp.vl["mLicht_2"]["mLicht_2_B2_0"]), int(pt_cp.vl["mLicht_2"]["mLicht_2_B3_0"]))
 
