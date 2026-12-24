@@ -23,6 +23,11 @@ from openpilot.sunnypilot.selfdrive.controls.lib.latcontrol_torque_ext import La
 LOW_SPEED_X = [0, 10, 20, 30]
 LOW_SPEED_Y = [15, 13, 10, 5]
 
+# The 10 Nm PQ35 rack needs less torque per m/s^2 the harder the curve: torque = a / (latAccelFactor * (1 + k * |a|)).
+# Measured on the short Caddy only. Below 30 km/h the straight line stays: there the car does not overshoot the demand.
+FF_CURVE = {"VOLKSWAGEN_CADDY_10_20": 0.36}
+FF_CURVE_SPEED = [30. / 3.6, 40. / 3.6]  # m/s, fades in
+
 
 class LatControlTorque(LatControl):
   def __init__(self, CP, CP_SP, CI):
@@ -34,6 +39,7 @@ class LatControlTorque(LatControl):
                              k_f=self.torque_params.kf)
     self.update_limits()
     self.steering_angle_deadzone_deg = self.torque_params.steeringAngleDeadzoneDeg
+    self.ff_curve = FF_CURVE.get(CP.carFingerprint, 0.)
 
     self.extension = LatControlTorqueExt(self, CP, CP_SP, CI)
 
@@ -73,6 +79,9 @@ class LatControlTorque(LatControl):
       # do error correction in lateral acceleration space, convert at end to handle non-linear torque responses correctly
       pid_log.error = float(setpoint - measurement)
       ff = gravity_adjusted_lateral_accel
+      if self.ff_curve:
+        ff_curve = self.ff_curve * float(np.interp(CS.vEgo, FF_CURVE_SPEED, [0., 1.]))
+        ff = desired_lateral_accel / (1. + ff_curve * abs(desired_lateral_accel)) - roll_compensation
       # latAccelOffset corrects roll compensation bias from device roll misalignment relative to car roll
       ff -= self.torque_params.latAccelOffset
       ff += get_friction(desired_lateral_accel - actual_lateral_accel, lateral_accel_deadzone, FRICTION_THRESHOLD, self.torque_params)
