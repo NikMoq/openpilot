@@ -33,8 +33,8 @@ STEER_BUCKET_BOUNDS = [(-0.5, -0.3), (-0.3, -0.2), (-0.2, -0.1), (-0.1, 0), (0, 
 MIN_BUCKET_POINTS = np.array([100, 300, 500, 500, 500, 500, 300, 100])
 MIN_ENGAGE_BUFFER = 2  # secs
 
-VERSION = 1  # bump this to invalidate old parameter caches
-ALLOWED_CARS = ['toyota', 'hyundai', 'rivian', 'honda']
+VERSION = 2  # bump this to invalidate old parameter caches
+ALLOWED_CARS = ['toyota', 'hyundai', 'rivian', 'honda', 'volkswagen']
 
 
 def slope2rot(slope):
@@ -142,7 +142,7 @@ class TorqueEstimator(ParameterEstimator, TorqueEstimatorExt):
     self.resets += 1.0
     self.decay = MIN_FILTER_DECAY
     self.raw_points = defaultdict(lambda: deque(maxlen=self.hist_len))
-    self.filtered_points = TorqueBuckets(x_bounds=STEER_BUCKET_BOUNDS,
+    self.filtered_points = TorqueBuckets(x_bounds=[(lo * self.steer_range, hi * self.steer_range) for lo, hi in STEER_BUCKET_BOUNDS],
                                          min_points=self.min_bucket_points,
                                          min_points_total=self.min_points_total,
                                          points_per_bucket=POINTS_PER_BUCKET,
@@ -194,6 +194,7 @@ class TorqueEstimator(ParameterEstimator, TorqueEstimatorExt):
 
         yaw_rate = angular_velocity_calibrated.yaw
         roll = device_pose.orientation.roll
+        roll_compensation = (np.sin(roll) * ACCELERATION_DUE_TO_GRAVITY).item()
         # check lat active up to now (without lag compensation)
         lat_active = np.interp(np.arange(t - MIN_ENGAGE_BUFFER, t + self.lag, DT_MDL),
                                self.raw_points['carControl_t'], self.raw_points['lat_active']).astype(bool)
@@ -201,13 +202,15 @@ class TorqueEstimator(ParameterEstimator, TorqueEstimatorExt):
                                    self.raw_points['carState_t'], self.raw_points['steer_override']).astype(bool)
         vego = np.interp(t, self.raw_points['carState_t'], self.raw_points['vego'])
         steer = np.interp(t, self.raw_points['carOutput_t'], self.raw_points['steer_torque']).item()
-        lateral_acc = (vego * yaw_rate) - (np.sin(roll) * ACCELERATION_DUE_TO_GRAVITY).item()
-        if all(lat_active) and not any(steer_override) and (vego > MIN_VEL) and (abs(steer) > STEER_MIN_THRESHOLD):
+        lateral_acc = (vego * yaw_rate) - roll_compensation
+        if all(lat_active) and not any(steer_override) and (vego > MIN_VEL) and (abs(steer) > STEER_MIN_THRESHOLD * self.steer_range):
+          # same formula as the feedforward of the torque controller, so that the points of a non-linear rack lie on a straight line
+          linear_lateral_acc = self.linear_lateral_accel(vego * yaw_rate, vego) - roll_compensation
           if abs(lateral_acc) <= LAT_ACC_THRESHOLD:
-            self.filtered_points.add_point(steer, lateral_acc)
+            self.filtered_points.add_point(steer, linear_lateral_acc)
 
           if self.track_all_points:
-            self.all_torque_points.append([steer, lateral_acc])
+            self.all_torque_points.append([steer, linear_lateral_acc])
 
   def get_msg(self, valid=True, with_points=False):
     msg = messaging.new_message('liveTorqueParameters')

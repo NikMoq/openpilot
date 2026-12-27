@@ -46,6 +46,7 @@ GEAR_SHIFTER_MAP: dict[str, structs.CarState.GearShifter] = {
 
 TorqueFromLateralAccelCallbackType = Callable[[float, structs.CarParams.LateralTorqueTuning, bool], float]
 LateralAccelFromTorqueCallbackType = Callable[[float, structs.CarParams.LateralTorqueTuning, bool], float]
+LinearLateralAccelCallbackType = Callable[[float, float], float]
 
 
 @cache
@@ -221,6 +222,25 @@ class CarInterfaceBase(ABC, CarInterfaceBaseSP):
 
   def lateral_accel_from_torque(self) -> LateralAccelFromTorqueCallbackType:
     return self.lateral_accel_from_torque_linear
+
+  @staticmethod
+  def get_linear_lateral_accel_default(lateral_acceleration: float, v_ego: float) -> float:
+    # The default is a linear rack: the acceleration stands for itself
+    return lateral_acceleration
+
+  @classmethod
+  def get_linear_lateral_accel_function(cls, CP: structs.CarParams) -> LinearLateralAccelCallbackType:
+    """
+    The shape of a rack that is not linear: maps (lateral acceleration, speed) to latAccelFactor * the torque it needs, without roll and friction.
+    The torque controller bends its feedforward with it and torqued its points, so that latAccelFactor stays the slope of a straight line.
+    Unlike torque_from_lateral_accel, it does not bend the error correction.
+    """
+    return cls.get_linear_lateral_accel_default
+
+  @staticmethod
+  def get_live_torque_steer_range(CP: structs.CarParams) -> float:
+    """The share of full steering torque this car drives with, 1.0 for a stock torque limit. torqued scales its steer buckets with it."""
+    return 1.0
 
   # returns a set of default params to avoid repetition in car specific params
   @staticmethod

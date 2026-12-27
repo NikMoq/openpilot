@@ -1,4 +1,4 @@
-"""The rack curve of the short Caddy in the lateral feedforward: other cars are untouched, small demands barely change."""
+"""The rack curve of the short Caddy in the lateral feedforward, described by the car: same bits as the first version (50518f8), other cars untouched."""
 import math
 import sys
 import types
@@ -39,7 +39,8 @@ except ImportError:
 
 from cereal import car
 from opendbc.car.vehicle_model import VehicleModel
-from opendbc.car.volkswagen.interface import CarInterface
+from opendbc.car.volkswagen.interface import NON_LINEAR_TORQUE_PARAMS, CarInterface
+from openpilot.common.pid import PIDController
 from openpilot.selfdrive.controls.lib import latcontrol_torque as lt
 from openpilot.sunnypilot.selfdrive.controls.lib.nnlc.helpers import MOCK_MODEL_PATH
 
@@ -64,6 +65,7 @@ def controller(fingerprint):
   cp = cp.as_reader()
   ci = NS(torque_from_lateral_accel=lambda: lambda a, t: a / float(t.latAccelFactor),
           lateral_accel_from_torque=lambda: lambda u, t: u * float(t.latAccelFactor),
+          get_linear_lateral_accel_function=CarInterface.get_linear_lateral_accel_function,
           torque_from_lateral_accel_in_torque_space=lambda: CarInterface.torque_from_lateral_accel_linear_in_torque_space)
   return lt.LatControlTorque(cp, CP_SP, ci), VehicleModel(cp)
 
@@ -81,35 +83,73 @@ def ff(fingerprint, accel, **kwargs):
   return step(*controller(fingerprint), accel, **kwargs)[1].f
 
 
+class First:
+  """The controller of 50518f8 with the curve inside, written out: the reference the car description has to match bit for bit."""
+  FF_CURVE = {"VOLKSWAGEN_CADDY_10_20": 0.36}
+  FF_CURVE_SPEED = [30. / 3.6, 40. / 3.6]
+
+  def __init__(self, fingerprint, tune):
+    self.tune = tune
+    self.ff_curve = self.FF_CURVE.get(fingerprint, 0.)
+    self.pid = PIDController(tune.kp, tune.ki, k_f=tune.kf)
+    self.pid.set_limits(tune.latAccelFactor, -tune.latAccelFactor)
+
+  def update(self, cs, vm, params, limited, desired_curvature):
+    actual_curvature = -vm.calc_curvature(math.radians(cs.steeringAngleDeg - params.angleOffsetDeg), cs.vEgo, params.roll)
+    roll_compensation = params.roll * lt.ACCELERATION_DUE_TO_GRAVITY
+    desired, actual = desired_curvature * cs.vEgo ** 2, actual_curvature * cs.vEgo ** 2
+    low_speed_factor = np.interp(cs.vEgo, [0, 10, 20, 30], [15, 13, 10, 5]) ** 2
+    # float32: the controller reads the error back from its log message
+    error = float(np.float32(desired + low_speed_factor * desired_curvature - (actual + low_speed_factor * actual_curvature)))
+    ff = desired - roll_compensation
+    if self.ff_curve:
+      ff_curve = self.ff_curve * float(np.interp(cs.vEgo, self.FF_CURVE_SPEED, [0., 1.]))
+      ff = desired / (1. + ff_curve * abs(desired)) - roll_compensation
+    ff -= self.tune.latAccelOffset
+    ff += lt.get_friction(desired - actual, 0., lt.FRICTION_THRESHOLD, self.tune)
+    accel = self.pid.update(error, feedforward=ff, speed=cs.vEgo, freeze_integrator=limited or cs.steeringPressed or cs.vEgo < 5)
+    return -accel / self.tune.latAccelFactor
+
+
+def compare(fingerprint, ticks, tune=(5.5, 0.05, 0.)):
+  """Runs both controllers through the same ticks, returns the number of ticks with different torque bits."""
+  lac, vm = controller(fingerprint)
+  lac.update_live_torque_params(tune[0], tune[1], tune[2])
+  first = First(fingerprint, lac.torque_params)
+  different = 0
+  for accel, v, roll, error, limited, pressed in ticks:
+    curvature = accel / v ** 2
+    angle = -math.degrees(vm.get_steer_from_curvature((accel - error) / v ** 2, v, -roll))
+    cs = NS(vEgo=v, aEgo=0., steeringAngleDeg=angle, steeringRateDeg=0., steeringPressed=pressed)
+    params = NS(angleOffsetDeg=0., roll=roll)
+    different += lac.update(True, cs, vm, params, limited, curvature, None, False)[0] != first.update(cs, vm, params, limited, curvature)
+  return different
+
+
 def test_number_for_the_short_caddy_only():
-  assert lt.FF_CURVE == {CADDY: pytest.approx(0.36)}
-  assert controller(CADDY)[0].ff_curve == pytest.approx(0.36)
+  assert NON_LINEAR_TORQUE_PARAMS == {CADDY: pytest.approx(0.36)}
 
 
-@pytest.mark.parametrize("fingerprint", OTHERS)
-def test_other_cars_bit_for_bit(fingerprint, monkeypatch):
-  """The same ticks give the same bits as the old straight line `ff = accel - roll * g`, integrator included."""
+def test_common_controller_names_no_car():
+  source = (ROOT / "selfdrive/controls/lib/latcontrol_torque.py").read_text(encoding="utf-8")
+  assert "CADDY" not in source.upper() and "carFingerprint" not in source
+
+
+@pytest.mark.parametrize("fingerprint", [CADDY, *OTHERS])
+@pytest.mark.parametrize("tune", [(5.5, 0.05, 0.), (4.6, 0.055, -0.08)])
+def test_grid_bit_for_bit(fingerprint, tune):
+  """Speed, demand, road roll and error on a grid: same torque as 50518f8, also with learned parameters."""
+  grid = [(a, kph / 3.6, roll, e, False, False)
+          for kph in (3., 10., 20., 29.9, 30., 31., 33., 35., 38., 40., 40.1, 50., 70., 90., 130.)
+          for a in np.linspace(-3., 3., 25) for roll in (-0.06, -0.02, 0., 0.03, 0.06) for e in (-0.6, -0.1, 0., 0.05, 0.4)]
+  assert len(grid) > 9000 and compare(fingerprint, grid, tune) == 0
+
+
+@pytest.mark.parametrize("fingerprint", [CADDY, *OTHERS])
+def test_random_drive_bit_for_bit(fingerprint):
   rng = np.random.default_rng(0)
-  ticks = [(rng.uniform(-3, 3), rng.uniform(2, 35), rng.uniform(-.08, .08), rng.uniform(-3, 3)) for _ in range(300)]
-  lac, vm = controller(fingerprint)
-  assert lac.ff_curve == 0.0
-  got = [step(lac, vm, *t) for t in ticks]
-  seen = []
-  original = lt.PIDController.update
-
-  def spy(self, error, error_rate=0.0, speed=0.0, feedforward=0., freeze_integrator=False):
-    seen.append(feedforward)
-    return original(self, error, error_rate, speed, feedforward, freeze_integrator)
-
-  monkeypatch.setattr(lt.PIDController, "update", spy)
-  lac, vm = controller(fingerprint)
-  again = [step(lac, vm, *t) for t in ticks]
-  assert [t for t, _ in again] == [t for t, _ in got]
-  for (accel, v, roll, _), feedforward, (_, log) in zip(ticks, seen, again, strict=True):
-    desired = accel / v ** 2 * v ** 2
-    friction = lt.get_friction(desired - log.actualLateralAccel, 0., lt.FRICTION_THRESHOLD, lac.torque_params)
-    # actualLateralAccel is a float32 in the log, hence the tiny tolerance on the friction part only
-    assert feedforward == pytest.approx(desired - roll * lt.ACCELERATION_DUE_TO_GRAVITY + friction, abs=1e-6)
+  ticks = [(rng.uniform(-3, 3), rng.uniform(1, 40), rng.uniform(-.08, .08), rng.uniform(-1, 1), rng.random() < .1, rng.random() < .1) for _ in range(5000)]
+  assert compare(fingerprint, ticks) == 0
 
 
 def test_small_demands_barely_change():
@@ -166,7 +206,3 @@ def test_log_adds_up():
   torque, log = step(*controller(CADDY), 1.5, measured=1.3)
   assert -torque == pytest.approx((log.p + log.i + log.d + log.f) / 5.5, abs=1e-6)
 
-
-def test_other_torque_tunes_are_separate():
-  for name in ("latcontrol_torque_v0", "latcontrol_torque_v1", "nnlc/nnlc", "latcontrol_torque_jerk_aware"):
-    assert "FF_CURVE" not in (ROOT / f"sunnypilot/selfdrive/controls/lib/{name}.py").read_text(encoding="utf-8")

@@ -1,8 +1,18 @@
+import numpy as np
+
 from opendbc.car import get_safety_config, structs
-from opendbc.car.interfaces import CarInterfaceBase
+from opendbc.car.interfaces import CarInterfaceBase, LinearLateralAccelCallbackType
 from opendbc.car.volkswagen.carcontroller import CarController
 from opendbc.car.volkswagen.carstate import CarState
-from opendbc.car.volkswagen.values import CanBus, CAR, NetworkLocation, TransmissionType, VolkswagenFlags, VolkswagenSafetyFlags
+from opendbc.car.volkswagen.values import CanBus, CAR, CarControllerParams, NetworkLocation, TransmissionType, VolkswagenFlags, VolkswagenSafetyFlags
+
+# The 10 Nm PQ35 rack needs less torque per m/s^2 the harder the curve: torque = a / (latAccelFactor * (1 + k * |a|)).
+# Measured on the short Caddy only. Below 30 km/h the straight line stays: there the car does not overshoot the demand.
+# LiveTorqueParameters learned with another k are worthless: bump VERSION in torqued.py together with it.
+NON_LINEAR_TORQUE_PARAMS = {
+  CAR.VOLKSWAGEN_CADDY_10_20: 0.36,
+}
+NON_LINEAR_TORQUE_SPEED = [30. / 3.6, 40. / 3.6]  # m/s, fades in
 
 
 class CarInterface(CarInterfaceBase):
@@ -19,6 +29,24 @@ class CarInterface(CarInterfaceBase):
         self.CS.icbm_echo_snapshot = coordinator.snapshot()
 
     return super().update(can_packets)
+
+  @classmethod
+  def get_linear_lateral_accel_function(cls, CP: structs.CarParams) -> LinearLateralAccelCallbackType:
+    k = NON_LINEAR_TORQUE_PARAMS.get(CP.carFingerprint)
+    if k is None:
+      return cls.get_linear_lateral_accel_default
+
+    def linear_lateral_accel(lateral_acceleration: float, v_ego: float) -> float:
+      curve = k * float(np.interp(v_ego, NON_LINEAR_TORQUE_SPEED, [0., 1.]))
+      return lateral_acceleration / (1. + curve * abs(lateral_acceleration))
+    return linear_lateral_accel
+
+  @staticmethod
+  def get_live_torque_steer_range(CP: structs.CarParams) -> float:
+    # 10 Nm at full torque instead of the stock 3 Nm: 1 m/s^2 takes a fifth of it, the outer buckets would never fill
+    if CP.carFingerprint in NON_LINEAR_TORQUE_PARAMS:
+      return CarControllerParams.STEER_MAX / CarControllerParams(CP).STEER_MAX
+    return 1.0
 
   @staticmethod
   def _get_params(ret: structs.CarParams, candidate: CAR, fingerprint, car_fw, alpha_long, is_release, docs) -> structs.CarParams:

@@ -8,6 +8,8 @@ See the LICENSE.md file in the root directory for more details.
 import numpy as np
 
 from cereal import car
+from opendbc.car.car_helpers import interfaces
+from opendbc.car.interfaces import CarInterfaceBase
 
 from openpilot.common.params import Params
 from openpilot.common.realtime import DT_MDL
@@ -34,6 +36,11 @@ class TorqueEstimatorExt:
     self.friction_sanity = 0.0
     self.offline_latAccelFactor = 0.0
     self.offline_friction = 0.0
+
+    # how this car's rack responds to torque, described by the car itself
+    car_interface = interfaces.get(self.CP.carFingerprint, CarInterfaceBase)
+    self.linear_lateral_accel = car_interface.get_linear_lateral_accel_function(self.CP)
+    self.steer_range = car_interface.get_live_torque_steer_range(self.CP)
 
   def initialize_custom_params(self, decimated=False):
     self.update_use_params()
