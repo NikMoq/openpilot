@@ -4,24 +4,22 @@ Per destination the owner chooses direct / bridge / auto (bridge when its
 helper is up, otherwise direct). The bridge is a persistent local Xray or
 Hysteria2 client (SOCKS5 on 127.0.0.1:<socks_port>) on one transport relay.
 
-  updates -> git config of the openpilot checkout, scoped to https://github.com/
-             (used by the stock updater's git fetch/ls-remote)
+  updates -> a git config file of its own (git_proxy.py), scoped to https://github.com/
+             (included by the updater's git fetch/ls-remote; never written into the checkout)
   osm     -> environment file sourced by the mapd launcher (Go honours
              HTTPS_PROXY=socks5://...); takes effect when mapd (re)starts
 """
 from __future__ import annotations
 
-import subprocess
 import time
 from pathlib import Path
 
 from openpilot.sunnypilot.diag.config import DiagConfig, atomic_write, diag_root, private_dir
-from openpilot.sunnypilot.diag.devops import openpilot_dir
+from openpilot.sunnypilot.diag.git_proxy import set_proxy
 from openpilot.sunnypilot.diag.session import audit
 from openpilot.sunnypilot.diag.transport import Helper
 
 RETRY_S = 30.
-GIT_KEY = "http.https://github.com/.proxy"
 
 
 def osm_env_path(root: Path | None = None) -> Path:
@@ -33,23 +31,14 @@ def needs_bridge(config: DiagConfig | None) -> bool:
               any(mode != "direct" for _, mode in config.egress.routes))
 
 
-def _git_set(repo: Path, url: str | None) -> None:
-  if url is None:
-    result = subprocess.run(["git", "config", "--local", "--unset-all", GIT_KEY], cwd=repo, capture_output=True, timeout=10)
-    if result.returncode not in (0, 5):  # 5: key was not set
-      raise OSError("git config unset failed")
-  else:
-    subprocess.run(["git", "config", "--local", GIT_KEY, url], cwd=repo, check=True, capture_output=True, timeout=10)
-
-
 class EgressManager:
-  def __init__(self, config: DiagConfig, root: Path | None = None, *, helper_factory=None, repo: Path | None = None,
-               git_set=_git_set, clock=time.monotonic):
+  def __init__(self, config: DiagConfig, root: Path | None = None, *, helper_factory=None,
+               git_set=set_proxy, clock=time.monotonic):
     self.config, self.root = config, root or diag_root()
     self.egress = config.egress
     self.relay = next(s for s in config.servers if s.name == self.egress.relay) if self.egress else None
     self._helper_factory = helper_factory or (lambda transport, port, path: Helper(transport, port, path))
-    self._repo, self._git_set, self._clock = repo or openpilot_dir(), git_set, clock
+    self._git_set, self._clock = git_set, clock
     self.helper = None
     self._next_try = -float("inf")
     self._applied = {}
@@ -88,10 +77,10 @@ class EgressManager:
   def _apply(self, routes: dict) -> None:
     if routes.get("updates") != self._applied.get("updates"):
       try:
-        self._git_set(self._repo, self._proxy_url("socks5h") if routes["updates"] == "bridge" else None)
+        self._git_set(self.root, self._proxy_url("socks5h") if routes["updates"] == "bridge" else None)
         self._applied["updates"] = routes["updates"]
         audit("route", root=self.root, target="updates", via=routes["updates"])
-      except (OSError, subprocess.SubprocessError) as error:
+      except OSError as error:
         audit("route_failed", root=self.root, target="updates", error=type(error).__name__)
     if routes.get("osm") != self._applied.get("osm"):
       lines = ""

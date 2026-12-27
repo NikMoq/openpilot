@@ -64,7 +64,7 @@ elif command == "transports":
     sys.exit("transports failed: " + ", ".join(failures))
 elif command == "egress":
   from dataclasses import replace
-  from openpilot.sunnypilot.diag import egress
+  from openpilot.sunnypilot.diag import egress, git_proxy
   from openpilot.sunnypilot.diag.config import EgressConfig, load_config
   config = load_config()
   for protocol in ("vless-reality", "hysteria2"):
@@ -73,8 +73,8 @@ elif command == "egress":
     manager = egress.EgressManager(replace(config, egress=EgressConfig(relay.name, routes, 1088)), diag_root())
     status = manager.step()
     assert status["bridge"] == "up", status
-    proxy = subprocess.run(["git", "config", "--local", egress.GIT_KEY], cwd=os.environ["DIAG_OPENPILOT_DIR"],
-                           capture_output=True, text=True).stdout.strip()
+    proxy = subprocess.run(["git", "config", git_proxy.GIT_KEY], cwd=os.environ["DIAG_OPENPILOT_DIR"],
+                           env=git_proxy.git_env(), capture_output=True, text=True).stdout.strip()
     osm_env = egress.osm_env_path().read_text()
     public = subprocess.run(["curl", "-s", "-o", "/dev/null", "-w", "%{http_code}", "--max-time", "20",
                              "--socks5-hostname", "127.0.0.1:1088", "https://github.com"], capture_output=True, text=True).stdout
@@ -84,14 +84,15 @@ elif command == "egress":
                                  "--socks5-hostname", "127.0.0.1:1088", "http://portquiz.net:8080"], capture_output=True, text=True).stdout
     blocked = f"private 172.17.0.1 -> {private or 'refused'}; port 8080 -> {other_port or 'refused'}"
     print(f"  {protocol}: bridge up; github.com via bridge -> HTTP {public}; {blocked}")
-    print(f"    git {egress.GIT_KEY}={proxy}; osm.env: {osm_env.splitlines()[0] if osm_env else '(empty)'}")
+    print(f"    git {git_proxy.GIT_KEY}={proxy}; osm.env: {osm_env.splitlines()[0] if osm_env else '(empty)'}")
     assert public in ("200", "301", "302"), public
     assert private in ("", "000"), private
     assert other_port in ("", "000"), other_port
     assert proxy == "socks5h://127.0.0.1:1088" and "HTTPS_PROXY=socks5://127.0.0.1:1088" in osm_env
     manager.stop()
     assert egress.osm_env_path().read_text() == ""
-    assert subprocess.run(["git", "config", "--local", egress.GIT_KEY], cwd=os.environ["DIAG_OPENPILOT_DIR"]).returncode == 1
+    assert subprocess.run(["git", "config", git_proxy.GIT_KEY], cwd=os.environ["DIAG_OPENPILOT_DIR"],
+                          env=git_proxy.git_env()).returncode == 1
   print("  egress: OK (routes applied while up, reverted to direct on stop; private nets and other ports refused)")
 elif command == "gitlab":
   def git(*args, cwd):

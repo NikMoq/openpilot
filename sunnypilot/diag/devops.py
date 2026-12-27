@@ -15,6 +15,7 @@ from pathlib import Path
 
 from openpilot.sunnypilot.diag import bundle
 from openpilot.sunnypilot.diag.config import atomic_write, diag_root, ensure_dirs
+from openpilot.sunnypilot.diag.git_proxy import git_env
 from openpilot.sunnypilot.diag.session import audit
 
 _BRANCH = re.compile(r"\A[A-Za-z0-9][A-Za-z0-9._/-]{0,99}\Z")
@@ -29,7 +30,7 @@ def openpilot_dir() -> Path:
 
 
 def run_git(args, cwd: Path, timeout: float = 120) -> str:
-  result = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, timeout=timeout)
+  result = subprocess.run(["git", *args], cwd=cwd, env=git_env(), capture_output=True, text=True, timeout=timeout)
   if result.returncode != 0:
     raise GuardError(f"git {args[0]} failed: {result.stderr.strip()[-300:]}")
   return result.stdout.strip()
