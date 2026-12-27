@@ -129,6 +129,17 @@ class RawExactImage:
       self.call('can_send',PACKET,bus)
       return self.queues()
 
+  def host_tx(self,address,bus,raw):
+      """The same frame through the original comms_can_write (USB/SPI entry), as openpilot's frames really arrive."""
+      self.events=[]
+      self.cpu.mem_write(PACKET,packet(address,bus,raw)[:6+len(raw)])
+      if 'comms_can_write' not in self.symbols:
+        self.symbols['comms_can_write']=0x0800B024
+        # its tail call only re-arms the USB endpoint when the queues have room: hardware, no CAN effect
+        self.cpu.hook_add(UC_HOOK_CODE,lambda cpu,*_:cpu.reg_write(UC_ARM_REG_PC,cpu.reg_read(UC_ARM_REG_LR)),begin=0x0800AA24,end=0x0800AA24)
+      self.call('comms_can_write',PACKET,6+len(raw))
+      return self.queues()
+
   def ack_return(self,queued_packet,target_bus):
       """Explicit synthetic TXOK mailbox fixture; production process_can runs.
 

@@ -37,6 +37,8 @@ def build(signed,module_path,output_dir):
     patch(site,b'\x82\x02',struct.pack('<H',tbh//2),label)
   for site,old,new,label in ((0x0800AE36,0x08008E00,'exact_icbm_rx','every received frame, then original safety_rx_hook'),
                              (0x0800AE22,0x0800AC40,'exact_icbm_forward','native GRA forwarding'),
+                             (0x0800B07C,0x0800AC40,'exact_icbm_host_send','host frame completed from the previous transfer'),
+                             (0x0800B0CA,0x0800AC40,'exact_icbm_host_send','host frame'),
                              (0x0800AB68,0x0800A6E4,'exact_icbm_checksum_observe','TXOK checksum and observer'),
                              (0x0800BFA6,0x0800BFC8,'exact_icbm_startup_veneer','extension init then original main')):
     patch(site,bl(site,old),bl(site,symbols[new]),label)
@@ -56,7 +58,7 @@ def build(signed,module_path,output_dir):
     'moduleSha256':hashlib.sha256(payload).hexdigest(),'elfSha256':hashlib.sha256(module_path.read_bytes()).hexdigest(),
     'extensionStart':hex(APPEND),'extensionEnd':hex(APPEND+len(payload)),'extensionStateStart':hex(symbols['_extension_bss']),
     'extensionStateBytes':symbols['_extension_bss_end']-symbols['_extension_bss'],
-    'entryPoints':{name:hex(symbols[name]) for name in ('exact_icbm_usb_veneer','exact_icbm_startup_veneer','exact_icbm_init','exact_icbm_forward','exact_icbm_checksum_observe','exact_icbm_control')},
+    'entryPoints':{name:hex(symbols[name]) for name in ('exact_icbm_usb_veneer','exact_icbm_startup_veneer','exact_icbm_init','exact_icbm_forward','exact_icbm_host_send','exact_icbm_checksum_observe','exact_icbm_control')},
     'signing':'NOT performed; future authorized signing must frame SETLEN/new final VERS2 and signature; this file is not installable'}
   (output_dir/'prototype-manifest.json').write_text(json.dumps(report,indent=2))
   print(json.dumps(report))

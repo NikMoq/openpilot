@@ -1,18 +1,18 @@
 {
   "schema": 1,
-  "status": "ICBM_V2_HOLD_LEAD_FRAME_OFFLINE_SIGNED_EMULATED_PENDING_VEHICLE",
-  "panda_version": "original-stable-3b91794+ICBM-v2-hold+PQ1000-stock-override+lead-frame-0x631",
-  "unsigned_sha256": "fa220a724bb5d8267472e4525ad5d1a62e5875c953c31fae3a86fa6e7ed3d66a",
+  "status": "ICBM_V2_HOLD_LEAD_FRAME_TRANSPARENT_OFFLINE_SIGNED_EMULATED_PENDING_VEHICLE",
+  "panda_version": "original-stable-3b91794+ICBM-v2-hold+PQ1000-stock-override+lead-frame-0x631+native-0x631-unless-fresh+stand-brake-resume",
+  "unsigned_sha256": "ea0e30eca7dfd92a7f7f2940cb8936d968d041ad2e83a6c2fc3e262057f2a1fb",
   "pairing_10nm": {
-    "framed_payload_sha256": "a590deae7ccfd81db0fe875e4797d1df5a76c95a97ca76d43d58d4d852a7e3a2",
-    "changes": "VW PQ limits object: 0x8B1C max_torque 300->1000, 0x8B40 max_rate_down 10->33, 0x8B50 driver_torque_multiplier 3->10; plus the lead target frame: VW PQ stock TX table copied after the image with {0x631 mLicht_2, bus 2, 4 bytes, no relay check} (config 0x8890 -> 5 entries) and the module LDBK marker = 0x631 (native 0x631 not forwarded bus 0 -> 2); the VW PQ long TX table copied the same way with the same fifth entry (config 0x887C -> 5 entries), so the radar keeps getting 0x631 with openpilot longitudinal; the module also masks the driver's cruise buttons and the engine/brake ACC status in the radar's copy with openpilot longitudinal (safety param 1); with safety param 3 (off by default) the radar runs its own ACC next to openpilot; nothing else; debug-key signature; unsigned_sha256 above is the ICBM base raw image",
+    "framed_payload_sha256": "cb465c3a9f68257ce8e6c2d662d682abe3a1b1df52dfa7dbf18e82cb8c7493b9",
+    "changes": "VW PQ limits object: 0x8B1C max_torque 300->1000, 0x8B40 max_rate_down 10->33, 0x8B50 driver_torque_multiplier 3->10; plus the lead target frame: VW PQ stock TX table copied after the image with {0x631 mLicht_2, bus 2, 4 bytes, no relay check} (config 0x8890 -> 5 entries) and the module LDBK marker = 0x631 (native 0x631 held back bus 0 -> 2 only while openpilot's own is fresher than 150 ms); the VW PQ long TX table copied the same way with the same fifth entry (config 0x887C -> 5 entries), so the radar keeps getting 0x631 with openpilot longitudinal; the module also masks the driver's cruise buttons and the engine/brake ACC status in the radar's copy with openpilot longitudinal (safety param 1); with safety param 3 (off by default) the radar runs its own ACC next to openpilot; with the stock ACC (safety param 0) controls are allowed again when the driver releases a brake that was pressed at a standstill, if the cruise stayed active, the car stood and controls were allowed before; nothing else; debug-key signature; unsigned_sha256 above is the ICBM base raw image",
     "builder": "tools/exact_stable_icbm/sign_release.py (pq1000_lead_long, lead frame ID 0x631)"
   },
   "files": {
-    "panda/board/obj/panda.bin.signed": "7c43781c212fc2c367e0c23c4f7721d9ad6b4b0230f88d8a6a7aae66ee850c5c",
+    "panda/board/obj/panda.bin.signed": "7e356c3eb56a3046e2b73a3fc1903e1869f975cbebbdeac885f8b986c66980ac",
     "selfdrive/pandad/pandad": "77dbdb5ae24d79c3fd08498b4a0f43fb267c0ccdd534bb4fe8e6021489ca6656"
   },
-  "panda_signature_hex": "84c37fae23e4d38bd5a656f705097e7f875c85231535954bffa2855aab1ceffba27f7ad51a8a07b7b0d4acfc7fadbdc4e24c91dbad758fdfc8e3196415e1b8586e4ca57ccdb72b68fedc57583d4187848bb073603137f0b0bad19b99ac10fe209cbce3bd6f6942f560c7c8478947612e08932ddef3b8993f092c02dde25127f6",
+  "panda_signature_hex": "4711960acc3bcc62fdc5b094933471c1fe92b8ef6b064f35c4126ee5770660398372240dd29d1922f18b21ec3be61d729f9e4da8b5f12d29416689571405ca9f8f853d3a079840fb79c994276327721af29a784fbe26464f2ac9c1dae6e42136eccbc130940d75fb2f5c4d84b193eb5d0cc052aa95c1c9b0f17c82006b2de0f5",
   "params_pyx_sha256": "4b3455b5f3375df88fac47647be40c571186204d7563cbb74964b5182aa7153f",
   "exact_stable_base": {
     "commit": "3b9179406c4a43319af3383157fc83e1098cba4d",
@@ -21,17 +21,17 @@
     "preservation": "Original steering, MADS, safety, queues and ordinary USB retained; only ICBM hooks and required signed framing differ"
   },
   "extension": {
-    "module_bytes": 3656,
-    "state_bytes": 84,
-    "original_hook_changed_bytes": 18,
-    "original_hook_span_bytes": 20
+    "module_bytes": 4028,
+    "state_bytes": 100,
+    "original_hook_changed_bytes": 25,
+    "original_hook_span_bytes": 28
   },
   "packet_versions": {
     "health": 16,
     "can": 4,
     "can_health": 5
   },
-  "validation": "Rebuilt v1 sources reproduce 0523b018 and both shipped signed images byte for byte; v2 ARM emulation (hold_emulation.py) PASS: short 7 frames at 20/30 ms, holds 0.68-0.69 s, driver/brake abort, bad requests ignored; native pandad protocol and bridge harness PASS; physical ECU answer unverified; lead_emulation.py PASS 12/12 (0x631 out on bus 2 only, 4 bytes; native 0x631 not forwarded 0 -> 2, other traffic and GRA still are; no relay malfunction); long_radar_emulation.py PASS 26/26 (radar kept in ACC standby in param 1, param 0 and the car bus unchanged, AWV untouched)",
+  "validation": "Rebuilt v1 sources reproduce 0523b018 and both shipped signed images byte for byte; v2 ARM emulation (hold_emulation.py) PASS: short 7 frames at 20/30 ms, holds 0.68-0.69 s, driver/brake abort, bad requests ignored; native pandad protocol and bridge harness PASS; physical ECU answer unverified; lead_emulation.py PASS 17/17 (0x631 out on bus 2 only, 4 bytes; native 0x631 passes unless openpilot's is fresher than 150 ms; no relay malfunction); audit_forward.py: with safety param 0 every 11-bit ID passes both ways byte for byte except 0x0D2 and 0x5BE from the radar side; replay_trace.py: 6 recorded pieces, 237144 frames, all identical; long_radar_emulation.py PASS 26/26 (radar kept in ACC standby in param 1, param 0 and the car bus unchanged, AWV untouched); stand_brake_emulation.py PASS 15/15 (controls back on brake release at a standstill, nowhere else)",
   "observed_hardware": "comma3 dos/F4; extension placement supported by same-device prior live memory evidence",
   "icbm_protocol": "ICBM v2: A9 high index byte = UP/DOWN hold in 10 ms (<=1.5 s, by time); status version 2; short press 7 frames / 300 ms (was 200 ms: 30 ms GRA period timed every press out after 6)"
 }

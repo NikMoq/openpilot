@@ -123,7 +123,16 @@ which openpilot copies from the native frame). `sign_release.py <..> 0x631`
 adds the `pq1000_lead` variant: the VW PQ stock TX table (4 entries, 0x9144) is
 copied after the image with a fifth entry {0x631, bus 2, 4 bytes, no relay
 check} and the stock config (0x8890) points at it; the module's `LDBK` marker
-gets 0x631, so `exact_icbm_forward` stops forwarding the native 0x631 from bus 0
-to bus 2. With the marker at 0 (all other variants) forwarding is unchanged.
+gets 0x631, so `exact_icbm_forward` holds the native 0x631 back from bus 0 to bus 2
+while openpilot's own is fresher than 150 ms (`exact_icbm_host_send` notes it); when
+openpilot is silent the native frame passes. With the marker at 0 (all other variants) forwarding is unchanged.
 `lead_emulation.py <prototype-manifest.json> 0x631` checks both on the real
 safety and forwarding code.
+
+## Brake at a standstill with the stock ACC (safety param 0)
+
+The original safety ends openpilot on every brake press. On the move the engine drops the cruise too, so that stays.
+At a standstill the engine and the radar keep the cruise active and drive off by themselves on release, therefore
+`stand_brake_resume` allows controls again on that release: only if they were allowed when the press began and, all
+through it, the car stood, `MO2_Sta_GRA` was 1/2 and the frames kept coming. selfdrived follows the Panda
+(`sunnypilot/selfdrive/selfdrived/stock_acc_follow.py`). `stand_brake_emulation.py <image>` checks it.

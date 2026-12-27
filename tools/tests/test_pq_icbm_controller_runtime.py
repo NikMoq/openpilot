@@ -187,3 +187,17 @@ def test_blocked_icbm_stays_blocked_while_anything_may_still_press(bound, case):
   for now in (10.5, 11.1, 12.0):
     bound.step(now)
   assert bound.controller.icbm_coordinator is old and old.blocked_reason
+
+
+@pytest.mark.parametrize("is_pq", [True, False])
+def test_openpilot_off_never_cancels_the_stock_acc_on_pq(bound, is_pq):
+  sent = []
+  bound.controller.update.__func__.__globals__['VolkswagenFlags'] = NS(PQ=2)
+  bound.controller.CP.flags = 2 if is_pq else 0
+  bound.controller.CCS = NS(create_acc_buttons_control=lambda *a, **k: sent.append(k) or "button")
+  bound.controller.packer_pt, bound.controller.CAN = None, NS(ext=2)
+  bound.cc.cruiseControl.cancel = True   # cruise active, openpilot not enabled
+  for i in range(20):
+    can_sends = bound.step(now=10.002 + i * .02)[1]
+    assert ("button" in can_sends) != is_pq
+  assert sent == [] if is_pq else all(k == {"cancel": True, "resume": False} for k in sent)

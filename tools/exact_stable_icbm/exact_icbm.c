@@ -70,7 +70,10 @@ typedef struct {
   bool initialized,have_native,stream_seen,wait_return,awv_active;
   bool radar_seen,radar_was_active,rearm_pressing,rearm_waiting;
   uint8_t radar_status,engine_cruise,rearm_tries;
-  uint32_t radar_us,rearm_us;
+  uint32_t radar_us,rearm_us,lead_us;
+  bool lead_fresh;
+  uint32_t stand_us;
+  bool stand_brake;
 } extension_state;
 static extension_state extension;
 _Static_assert(sizeof(extension_state)<=1024,"extension state budget");
@@ -135,11 +138,26 @@ static gra_send_status enqueue(void *unused,const CANPacket_t *p,uint8_t destina
   return WORD(ORIG_TX_BLOCKED)!=blocked?GRA_DENIED_NOT_QUEUED:GRA_QUEUE_FAILED;
 }
 
-/* Lead target frame (pq1000_lead variant only): openpilot sends its own frame with this ID to the radar on bus 2,
- * so the native one from bus 0 must not be forwarded there. 0 = off. sign_release.py finds the "LDBK" marker and
- * writes the ID; every other variant keeps 0 and forwards everything as before. */
+/* Lead target frame (pq1000_lead variants only): openpilot sends its own frame with this ID to the radar on bus 2.
+ * The native one from bus 0 is held back only while openpilot's is fresh (three missed 50 ms frames end that), so the
+ * radar never hears two sources and never loses the native frame when openpilot is silent. 0 = off. sign_release.py
+ * finds the "LDBK" marker and writes the ID; every other variant keeps 0 and forwards everything. */
+#define LEAD_FRESH_US 150000U
 typedef struct {uint32_t magic,addr;} lead_block_t;
 static const volatile lead_block_t lead_block __attribute__((used,aligned(4),section(".rodata.lead_block")))={0x4B42444CU,0U};
+
+/* Every frame from the host (USB/SPI), instead of the direct call to the original can_send. Only an openpilot lead
+ * frame that the unchanged safety let into the radar queue is noted; nothing is altered. */
+void exact_icbm_host_send(CANPacket_t *p,uint8_t destination,bool skip) {
+  if(destination!=2U || p->extended || lead_block.addr==0U || p->addr!=lead_block.addr) {original_send(p,destination,skip);return;}
+  lock_state saved=lock_enter();
+  if(enqueue(NULL,p,destination,skip)==GRA_ENQUEUED) {extension.lead_us=MICROSECONDS;extension.lead_fresh=true;}
+  lock_exit(saved);
+}
+static bool native_lead_held(void) {
+  if(extension.lead_fresh && MICROSECONDS-extension.lead_us>LEAD_FRESH_US)extension.lead_fresh=false;
+  return extension.lead_fresh;
+}
 
 /* openpilot longitudinal (safety param 1): the radar must stay in ACC standby, its emergency braking stays alive.
  * It hears the driver's buttons and the engine/brake ACC status, so it engages by itself, drops out and then takes
@@ -189,7 +207,25 @@ static void rearm_radar(CANPacket_t *p) {
   }
 }
 
-/* Every received frame, before the unchanged original safety_rx_hook. Reads only. */
+/* Stock ACC (safety param 0), the driver brakes a car that already stands. The original safety ends openpilot on that
+ * press and wants a new engagement, while the engine and the radar keep the cruise active and drive off by themselves
+ * when the brake is released. openpilot is therefore allowed again on that release, only if it was allowed when the
+ * press began and through the whole press the car stood, the engine kept reporting an active cruise and the frames kept
+ * coming. A brake press on the move, a cruise that dropped out or an openpilot that was off change nothing. */
+#define STAND_STALE_US 100000U
+static void stand_brake_resume(const CANPacket_t *p,bool allowed_before) {
+  if(!mode_valid() || BYTE(ORIG_MOVING) || BYTE(ORIG_RELAY) || BYTE(ORIG_RX_INVALID) || BYTE(ORIG_HEARTBEAT_LOST))extension.stand_brake=false;
+  if(p->extended || p->returned || p->rejected || p->bus!=0U || p->addr!=0x288U || p->data_len_code!=8U)return;
+  uint32_t now=MICROSECONDS;
+  uint8_t cruise=(uint8_t)(p->data[2]>>6);
+  if(now-extension.stand_us>STAND_STALE_US || (cruise!=1U && cruise!=2U))extension.stand_brake=false;
+  extension.stand_us=now;
+  if(!mode_valid() || BYTE(ORIG_MOVING) || (cruise!=1U && cruise!=2U))return;
+  if((p->data[2]&1U)!=0U) {if(allowed_before && !BYTE(ORIG_CONTROLS))extension.stand_brake=true;}
+  else if(extension.stand_brake) {extension.stand_brake=false;BYTE(ORIG_CONTROLS)=1U;}
+}
+
+/* Every received frame around the unchanged original safety_rx_hook. */
 uint32_t exact_icbm_rx(const CANPacket_t *p) {
   if(!p->extended && !p->returned && !p->rejected && p->data_len_code==8U) {
     if(p->bus==2U && p->addr==0x368U) {
@@ -200,7 +236,10 @@ uint32_t exact_icbm_rx(const CANPacket_t *p) {
       extension.engine_cruise=(uint8_t)(p->data[2]>>6);
     }
   }
-  return ((uint32_t (*)(const CANPacket_t *))(uintptr_t)0x08008E01U)(p);
+  bool allowed_before=BYTE(ORIG_CONTROLS)!=0U;
+  uint32_t result=((uint32_t (*)(const CANPacket_t *))(uintptr_t)0x08008E01U)(p);
+  stand_brake_resume(p,allowed_before);
+  return result;
 }
 
 static void long_radar_view(CANPacket_t *p) {
@@ -245,7 +284,7 @@ static void long_radar_view(CANPacket_t *p) {
 }
 
 void exact_icbm_forward(CANPacket_t *p,uint8_t destination,bool skip) {
-  if(destination==2U && p->bus==0U && !p->extended && lead_block.addr!=0U && p->addr==lead_block.addr)return;
+  if(destination==2U && p->bus==0U && !p->extended && lead_block.addr!=0U && p->addr==lead_block.addr && native_lead_held())return;
   if(p->bus==2U && p->addr==0x366U && p->data_len_code==8U && !p->extended)
     extension.awv_active=(p->data[2]&0xC3U)!=0U || (p->data[4]&0x01U)!=0U || (p->data[6]&0x10U)!=0U;
   if(skip && destination==2U && p->bus==0U && HALF(ORIG_MODE)==21U && (HALF(ORIG_PARAM)==1U || HALF(ORIG_PARAM)==3U)) {

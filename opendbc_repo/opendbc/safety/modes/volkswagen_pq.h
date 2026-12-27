@@ -15,6 +15,11 @@
 #define MSG_LDW_1               0x5BEU   // TX by OP, Lane line recognition and text alerts
 #define MSG_MLICHT_2            0x631U   // TX by OP on bus 2: lead target frame for the stock ACC radar (replaces the native one)
 
+static bool volkswagen_pq_lead_fresh = false;
+static uint32_t volkswagen_pq_lead_ts = 0U;
+static bool volkswagen_pq_stand_brake = false;
+static uint32_t volkswagen_pq_stand_ts = 0U;
+
 static uint32_t volkswagen_pq_get_checksum(const CANPacket_t *msg) {
   return (uint32_t)msg->data[(msg->addr == MSG_MOTOR_5) ? 7 : 0];
 }
@@ -48,6 +53,9 @@ static uint32_t volkswagen_pq_compute_checksum(const CANPacket_t *msg) {
 }
 
 static safety_config volkswagen_pq_init(uint16_t param) {
+  volkswagen_pq_lead_fresh = false;
+  volkswagen_pq_stand_brake = false;
+
   // Transmit of GRA_Neu is allowed on bus 0 and 2 to keep compatibility with gateway and camera integration
   static const CanMsg VOLKSWAGEN_PQ_STOCK_TX_MSGS[] = {{MSG_HCA_1, 0, 5, .check_relay = true}, {MSG_LDW_1, 0, 8, .check_relay = true},
                                                 {MSG_GRA_NEU, 0, 4, .check_relay = false}, {MSG_GRA_NEU, 2, 4, .check_relay = false},
@@ -84,6 +92,9 @@ static void volkswagen_pq_rx_hook(const CANPacket_t *msg) {
     if (msg->addr == MSG_BREMSE_1) {
       int speed = ((msg->data[2] & 0xFEU) >> 1) | (msg->data[3] << 7);
       vehicle_moving = speed > 0;
+      if (vehicle_moving) {
+        volkswagen_pq_stand_brake = false;
+      }
     }
 
     // Update driver input torque samples
@@ -132,6 +143,24 @@ static void volkswagen_pq_rx_hook(const CANPacket_t *msg) {
         int acc_status = (msg->data[2] & 0xC0U) >> 6;
         bool cruise_engaged = (acc_status == 1) || (acc_status == 2);
         pcm_cruise_check(cruise_engaged);
+
+        // The driver brakes a standing car: the generic check ends controls on that press, but the engine and the radar keep
+        // the cruise active and drive off by themselves on release. Controls come back on that release, only if they were
+        // allowed when the press began and the car stood with an active cruise all the way through.
+        const bool brake = GET_BIT(msg, 16U);
+        const uint32_t ts = microsecond_timer_get();
+        if (!cruise_engaged || vehicle_moving || relay_malfunction || safety_rx_checks_invalid ||
+            (get_ts_elapsed(ts, volkswagen_pq_stand_ts) > 100000U)) {
+          volkswagen_pq_stand_brake = false;
+        }
+        volkswagen_pq_stand_ts = ts;
+        if (brake && !brake_pressed_prev && controls_allowed && cruise_engaged && !vehicle_moving) {
+          volkswagen_pq_stand_brake = true;
+        } else if (!brake && volkswagen_pq_stand_brake) {
+          volkswagen_pq_stand_brake = false;
+          controls_allowed = true;
+        } else {
+        }
       }
     }
 
@@ -217,13 +246,21 @@ static bool volkswagen_pq_tx_hook(const CANPacket_t *msg) {
     }
   }
 
+  if (msg->addr == MSG_MLICHT_2) {
+    volkswagen_pq_lead_fresh = true;
+    volkswagen_pq_lead_ts = microsecond_timer_get();
+  }
+
   return tx;
 }
 
-// Stock ACC: the radar gets openpilot's lead target frame under mLicht_2, so the native one stays on bus 0.
+// The radar gets openpilot's lead target frame under mLicht_2 (20 Hz): the native one is held back only while that is fresh.
 // No relay check for it: the native frame is seen on bus 2 while the relay is closed.
 static bool volkswagen_pq_fwd_hook(int bus_num, int addr) {
-  return !volkswagen_longitudinal && (bus_num == 0) && (addr == (int)MSG_MLICHT_2);
+  if (volkswagen_pq_lead_fresh && (get_ts_elapsed(microsecond_timer_get(), volkswagen_pq_lead_ts) > 150000U)) {
+    volkswagen_pq_lead_fresh = false;
+  }
+  return volkswagen_pq_lead_fresh && (bus_num == 0) && (addr == (int)MSG_MLICHT_2);
 }
 
 const safety_hooks volkswagen_pq_hooks = {

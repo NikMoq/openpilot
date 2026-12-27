@@ -205,9 +205,12 @@ class CarController(CarControllerBase, IntelligentCruiseButtonManagementInterfac
 
     gra_send_ready = self.CP.pcmCruise and CS.gra_stock_values["COUNTER"] != self.gra_acc_counter_last
     if gra_send_ready:
-      if CC.cruiseControl.cancel or CC.cruiseControl.resume:
+      # PQ: the stock ACC belongs to the driver and the radar. openpilot being off is no reason to cancel it: the radar
+      # answers a cancel at a standstill with "pull away" and the ABS lets the held car go.
+      cancel = CC.cruiseControl.cancel and not self.CP.flags & VolkswagenFlags.PQ
+      if cancel or CC.cruiseControl.resume:
         can_sends.append(self.CCS.create_acc_buttons_control(self.packer_pt, self.CAN.ext, CS.gra_stock_values,
-                                                             cancel=CC.cruiseControl.cancel, resume=CC.cruiseControl.resume))
+                                                             cancel=cancel, resume=CC.cruiseControl.resume))
       elif self.icbm_coordinator is None:
         can_sends.extend(IntelligentCruiseButtonManagementInterface.update(self, CS, CC_SP, self.packer_pt, self.CCS,
                                                                            self.CAN.ext, self.frame, self.gra_acc_counter_last))

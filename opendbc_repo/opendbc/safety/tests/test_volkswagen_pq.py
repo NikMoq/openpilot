@@ -131,14 +131,67 @@ class TestVolkswagenPqSafetyBase(common.PandaCarSafetyTest, common.DriverTorqueS
 class TestVolkswagenPqStockSafety(TestVolkswagenPqSafetyBase):
   # Transmit of GRA_Neu is allowed on bus 0 and 2 to keep compatibility with gateway and camera integration
   TX_MSGS = [[MSG_HCA_1, 0], [MSG_GRA_NEU, 0], [MSG_GRA_NEU, 2], [MSG_LDW_1, 0], [MSG_MLICHT_2, 2]]
-  # The radar gets openpilot's lead target frame as mLicht_2: the native one is not forwarded to it
-  FWD_BLACKLISTED_ADDRS = {2: [MSG_HCA_1, MSG_LDW_1], 0: [MSG_MLICHT_2]}
+  FWD_BLACKLISTED_ADDRS = {2: [MSG_HCA_1, MSG_LDW_1]}
 
   def setUp(self):
     self.packer = CANPackerPanda("vw_pq")
     self.safety = libsafety_py.libsafety
     self.safety.set_safety_hooks(CarParams.SafetyModel.volkswagenPq, 0)
     self.safety.init_tests()
+
+  def _motor_2(self, brake, cruise=1):
+    self.now = getattr(self, "now", 10_000_000) + 20_000
+    self.safety.set_timer(self.now)
+    self._rx(self.packer.make_can_msg_panda("Motor_2", 0, {"MO2_BLS": brake, "MO2_Sta_GRA": cruise}))
+    return self.safety.get_controls_allowed()
+
+  def _stand_engaged(self):
+    self._rx(self._speed_msg(0))
+    self.assertFalse(self._motor_2(0, 0))
+    self.assertTrue(self._motor_2(0))
+
+  def test_brake_at_a_standstill_gives_controls_back_on_release(self):
+    self._stand_engaged()
+    for _ in range(3):                         # pressing again and again
+      for _ in range(50):
+        self.assertFalse(self._motor_2(1))
+      self.assertTrue(self._motor_2(0))
+    self.assertTrue(self._motor_2(0))
+
+  def test_brake_at_a_standstill_stays_off_otherwise(self):
+    for case in ("cruise dropped", "moved", "gap", "was off", "moving press"):
+      with self.subTest(case=case):
+        self._stand_engaged()
+        if case == "was off":
+          self.safety.set_controls_allowed(False)
+        if case == "moving press":
+          self._rx(self._speed_msg(10))
+        self.assertFalse(self._motor_2(1))
+        if case == "cruise dropped":
+          self._motor_2(1, 0)
+          self._motor_2(1, 0)
+          self.safety.set_controls_allowed(False)
+          self.assertFalse(self._motor_2(0, 0))
+          continue
+        if case == "moved":
+          self._rx(self._speed_msg(1))
+        self._rx(self._speed_msg(0))
+        if case == "gap":
+          self.now += 200_000
+        self.assertFalse(self._motor_2(0))
+        self._motor_2(0, 0)
+
+  def test_native_lead_id_held_only_while_openpilot_sends_it(self):
+    fwd = lambda: self.safety.safety_fwd_hook(0, MSG_MLICHT_2)  # noqa: E731
+    self.safety.set_timer(1_000_000)
+    self.assertEqual(2, fwd())
+    self.assertTrue(self._tx(common.make_msg(2, MSG_MLICHT_2, 4)))
+    self.safety.set_timer(1_150_000)
+    self.assertEqual(-1, fwd())
+    self.safety.set_timer(1_150_001)
+    self.assertEqual(2, fwd())
+    self.assertFalse(self._tx(common.make_msg(0, MSG_MLICHT_2, 4)))
+    self.assertEqual(2, fwd())
 
   def test_spam_cancel_safety_check(self):
     self.safety.set_controls_allowed(0)
