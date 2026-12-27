@@ -186,7 +186,8 @@ class PQButtonTransaction:
       if feedback.observed_at > self._feedback_at:
         speed = int(feedback.speed)
         if speed != press.baseline_speed:
-          if not min(press.baseline_speed, press.target) <= speed <= max(press.baseline_speed, press.target):
+          lowest = self.model.lowest_answer(press.button, press.baseline_speed, press.target)
+          if not lowest <= speed <= max(press.baseline_speed, press.target):
             self.model.observe(press.button, press.baseline_speed, speed)
             self._block("unexpected_feedback", now)
             return None

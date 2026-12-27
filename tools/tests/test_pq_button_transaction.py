@@ -21,6 +21,10 @@ _NAMESPACE.__path__ = [str(Path(__file__).resolve().parents[2] /
                           "opendbc_repo/opendbc/sunnypilot/car/volkswagen")]
 sys.modules[_PACKAGE] = _NAMESPACE
 _MODULE = importlib.import_module(f"{_PACKAGE}.pq_button_transaction")
+# The protocol is tested with a car whose SET is a step of -1 (this private copy of the model only); the short Caddy's own
+# answers are in test_pq_button_model.py.
+_MODEL = importlib.import_module(f"{_PACKAGE}.pq_button_model")
+_MODEL.DEFAULT_LAYOUT["SET"] = _MODEL.Effect.FINE
 PQButtonTransaction = _MODULE.PQButtonTransaction
 StockFeedback = _MODULE.StockFeedback
 NativeRelease = _MODULE.NativeRelease

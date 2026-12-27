@@ -1,6 +1,7 @@
 """Actual ICBM state machine with native message/type imports replaced offline."""
 
 import ast
+import math
 from pathlib import Path
 from types import SimpleNamespace as NS
 
@@ -18,7 +19,7 @@ def controller():
   states = NS(inactive=0, preActive=1, holding=2, increasing=3, decreasing=4)
   buttons = NS(none=0, increase=1, decrease=2)
   dependency = {
-    'State': states, 'SendButtonState': buttons,
+    'math': math, 'State': states, 'SendButtonState': buttons,
     'CRUISE_BUTTON_TIMER': {}, 'DT_CTRL': 0.01, 'INACTIVE_TIMER': 0.4,
     'HYST_GAP': 0.0, 'SEND_BUTTONS': {states.increasing: buttons.increase, states.decreasing: buttons.decrease},
     'CV': NS(MS_TO_KPH=3.6, KPH_TO_MS=1 / 3.6, MS_TO_MPH=2.236936, MPH_TO_MS=0.44704),

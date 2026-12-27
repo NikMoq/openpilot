@@ -92,7 +92,7 @@ def engage(helper, speed=130.0):
 def camera_plan(helper, state, reason="", *, manual=False, road_limit=None):
   resolver = NS(speedLimitValid=road_limit is not None, speedLimitLastValid=False,
                 speedLimitFinalLast=0.0 if road_limit is None else road_limit / 3.6)
-  plan = NS(speedCameraControl=NS(state=state, reason=reason, manualTakeover=manual),
+  plan = NS(speedCameraControl=NS(enabled=road_limit is None, state=state, reason=reason, manualTakeover=manual),
             speedLimit=NS(resolver=resolver,
                           assist=NS(state=AssistState.disabled if road_limit is None else AssistState.active)))
   helper.update_speed_limit_assist(True, plan)
@@ -303,7 +303,8 @@ def test_set_reengagement_waits_for_release_engagement_and_native_feedback(make_
   events = () if release_before_enable else (button(ButtonType.setCruise, False),)
   assert drive(helper, stock=79, buttons=events) == pytest.approx((79, 79))
   for _ in range(5):
-    assert drive(helper, stock=70) == pytest.approx((79, 79))
+    # A later stock answer to this SET is still the driver's own speed (test_reengaging_set_accepts_later_native_feedback)
+    assert drive(helper, stock=70) == pytest.approx((70, 70))
 
 
 @pytest.mark.parametrize("pressed", [True, False])
@@ -327,11 +328,11 @@ def test_set_release_without_press_waits_for_both_enabled_signals(make_helper):
   assert drive(helper, stock=79, cluster=80) == pytest.approx((79, 80))
 
 
-def test_active_set_keeps_preexisting_behavior(make_helper):
+def test_active_set_outside_a_camera_takes_the_stock_speed(make_helper):
   helper = make_helper()
   engage(helper)
   for pressed in (True, False):
-    assert drive(helper, stock=79, buttons=(button(ButtonType.setCruise, pressed),)) == pytest.approx((130, 130))
+    assert drive(helper, stock=79, buttons=(button(ButtonType.setCruise, pressed),)) == pytest.approx((79, 79))
   assert not helper._stock_set_pending
 
 

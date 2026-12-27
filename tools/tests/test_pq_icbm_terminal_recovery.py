@@ -12,6 +12,10 @@ namespace.__path__ = [str(Path(__file__).resolve().parents[2] /
                          'opendbc_repo/opendbc/sunnypilot/car/volkswagen')]
 sys.modules[PACKAGE] = namespace
 pq = importlib.import_module(PACKAGE + '.pq_icbm_coordinator')
+# The protocol is tested with a car whose SET is a step of -1 (this private copy of the model only); the short Caddy's own
+# answers are in test_pq_button_model.py.
+button_model = importlib.import_module(PACKAGE + '.pq_button_model')
+button_model.DEFAULT_LAYOUT['SET'] = button_model.Effect.FINE
 
 
 def payload(counter, button_bit=0):

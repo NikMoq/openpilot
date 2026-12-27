@@ -1,7 +1,9 @@
 """Universal PQ cruise button layout: how THIS car's cruise answers each button, learned from its own feedback.
 
 PQ cars do not all answer the stock GRA buttons alike (road logs 18.12.2026):
-- short Caddy (stock ACC): RES = +1, SET = -1, UP = next decade, DOWN = previous decade (on a decade);
+- short Caddy (stock ACC): RES = +1, UP = next decade, DOWN = previous decade (also between decades: 88 -> 80).
+  SET is not a step: on 18.12.2026 it answered -1, on 17.12 and 22.12 it took the current speed (80 -> 85 at 78 km/h,
+  80 -> 52 at 47, 90 -> 88 at 81). It is not used; a target between decades is reached by DOWN, then RES;
 - Caddy Maxi CNG (GRA cruise): UP = +1, RES = nothing (727 presses, 726 without change), SET = takes the
   current speed (not a step).
 One fixed layout either overshoots or never moves (the Maxi stayed at 120 behind a camera instead of 123).
@@ -44,6 +46,8 @@ DIRECTION = {"UP": 1, "RES": 1, "DOWN": -1, "SET": -1, "UP_HOLD": 1, "DOWN_HOLD"
 BUTTON_ID = {"UP": 1, "DOWN": 2, "SET": 3, "RES": 4, "UP_HOLD": 1, "DOWN_HOLD": 2}
 HOLD_TEN_MS = 70           # 0.7 s: past the Maxi decade jump (~0.57 s), well before the next one (~1.05 s)
 HOLD_FIRMWARE_VERSION = 2  # Panda ICBM status version that accepts held presses
+DIP_MIN_GAP = 3           # no fine step down: go below the target and climb back only when at least this far above it
+MIN_SET_SPEED = 30        # lowest setpoint of the stock ACC
 UNKNOWN_HOLD_MIN_GAP = 20  # an untried hold is pressed only this far from the target (km/h)
 
 
@@ -55,6 +59,10 @@ def hold_s(button: str) -> float:
   return hold_ten_ms(button) / 100.0
 
 
+def decade_below(current: int) -> int:
+  return ((current - 1) // 10) * 10
+
+
 def hold_landing(button: str, current: int) -> int:
   """Where a DECADE hold lands: one step first, then the decade beyond that."""
   if DIRECTION[button] > 0:
@@ -62,7 +70,7 @@ def hold_landing(button: str, current: int) -> int:
   return ((current - 2) // 10) * 10
 
 
-ACC_DECADE = {"RES": Effect.FINE, "SET": Effect.FINE, "UP": Effect.DECADE, "DOWN": Effect.DECADE,
+ACC_DECADE = {"RES": Effect.FINE, "SET": Effect.OTHER, "UP": Effect.DECADE, "DOWN": Effect.DECADE,
               "UP_HOLD": Effect.UNKNOWN, "DOWN_HOLD": Effect.UNKNOWN}
 GRA_FINE = {"UP": Effect.FINE, "DOWN": Effect.FINE, "RES": Effect.NONE, "SET": Effect.OTHER,
             "UP_HOLD": Effect.DECADE, "DOWN_HOLD": Effect.DECADE}
@@ -152,8 +160,16 @@ class PQButtonModel:
       return not faster and abs(target - current) >= UNKNOWN_HOLD_MIN_GAP
     return False
 
+  def lowest_answer(self, button: str, baseline: int, target: int) -> int:
+    """The lowest setpoint this press may lead to: a DOWN by a decade may pass the target on purpose (see select)."""
+    lowest = min(baseline, target)
+    if button == "DOWN" and self.effects[button] == Effect.DECADE:
+      lowest = min(lowest, decade_below(baseline))
+    return lowest
+
   def select(self, target: int | float, current: int | float, speed_unit: str) -> PQButton | None:
-    """The button that moves the setpoint toward target without passing it, or None."""
+    """The button that moves the setpoint toward target, or None. Only a decrease may pass the target, and only when
+    this car has no fine step down: one decade below, then up to the target by single steps."""
     if speed_unit != "kph" or not _valid_display_speed(target) or not _valid_display_speed(current):
       return None
     target, current = int(target), int(current)
@@ -166,7 +182,7 @@ class PQButtonModel:
       if b not in HOLD_BUTTONS and self.effects[b] == Effect.DECADE:
         if up and (current // 10 + 1) * 10 <= target:
           return b
-        if not up and current % 10 == 0 and ((current - 1) // 10) * 10 >= target:
+        if not up and decade_below(current) >= target:
           return b
     # A held press that lands on a decade within the target.
     for b in buttons:
@@ -176,6 +192,11 @@ class PQButtonModel:
     for b in buttons:
       if b not in HOLD_BUTTONS and self.effects[b] == Effect.FINE:
         return b
+    # No fine step down: one decade below the target, RES climbs back to it. Staying above is how the car kept 80 at a
+    # camera that asked for 75 (22.12.2026).
+    if (not up and self.effects["DOWN"] == Effect.DECADE and current - target >= DIP_MIN_GAP and
+        decade_below(current) >= MIN_SET_SPEED and any(self.effects[b] == Effect.FINE for b in UP_BUTTONS)):
+      return "DOWN"
     # Nothing known to step finely: try a button not yet ruled out (never a DECADE one that would overshoot).
     for b in buttons:
       if b not in HOLD_BUTTONS and self.effects[b] == Effect.UNKNOWN:

@@ -1,15 +1,67 @@
-"""Universal PQ button layout: the short Caddy (ACC: RES +1, SET -1, UP/DOWN decades) and the Caddy Maxi
+"""Universal PQ button layout: the short Caddy (ACC: RES +1, UP/DOWN decades, SET unusable) and the Caddy Maxi
 (GRA: UP/DOWN +-1, RES nothing, SET = current speed) both work; an unknown car learns which one it is."""
 from opendbc.sunnypilot.car.volkswagen.pq_button_model import Effect, PQButtonModel
 from opendbc.sunnypilot.car.volkswagen.pq_button_selection import select_pq_button
 
 
-def test_default_layout_is_exactly_the_old_short_caddy_selection():
+def short_caddy(button, setpoint):
+  """What the short Caddy answered on the road (17-22.12.2026)."""
+  return {"RES": setpoint + 1, "UP": (setpoint // 10 + 1) * 10, "DOWN": ((setpoint - 1) // 10) * 10}[button]
+
+
+def test_short_caddy_reaches_every_target_without_set():
+  m = PQButtonModel("VOLKSWAGEN_CADDY_10_20")
+  for start in range(30, 146):
+    for target in range(30, 146):
+      setpoint, presses, lowest = start, 0, start
+      while (button := m.select(target, setpoint, "kph")) is not None:
+        assert button in ("RES", "UP", "DOWN"), (target, setpoint)
+        before, setpoint = setpoint, short_caddy(button, setpoint)
+        assert setpoint >= m.lowest_answer(button, before, target)
+        m.observe(button, before, setpoint)
+        presses, lowest = presses + 1, min(lowest, setpoint)
+        assert setpoint <= max(before, target) and presses < 40, (start, target)   # up never passes the target
+      assert setpoint == target or 0 < setpoint - target < 3, (start, target, setpoint)
+      assert lowest >= min(start, target - 9)
+  assert m.select(80, 70, "mph") is None and m.select(80, 80, "kph") is None
+
+
+def test_increase_is_unchanged():
   m = PQButtonModel("VOLKSWAGEN_CADDY_10_20")
   for current in range(30, 140):
-    for target in range(30, 140):
+    for target in range(current, 140):
       assert m.select(target, current, "kph") == select_pq_button(target, current, "kph"), (target, current)
-  assert m.select(80, 70, "mph") is None and m.select(80, 80, "kph") is None
+
+
+def test_camera_of_22_12_no_longer_stays_at_80():
+  """Set 80, the camera asked for 75: SET took 52, was ruled out, and at every later camera the car stayed at 80."""
+  m = PQButtonModel("VOLKSWAGEN_CADDY_10_20")
+  setpoint, trace = 80, []
+  while (button := m.select(75, setpoint, "kph")) is not None:
+    trace.append((button, setpoint))
+    before, setpoint = setpoint, short_caddy(button, setpoint)
+    m.observe(button, before, setpoint)
+  assert setpoint == 75 and trace == [("DOWN", 80)] + [("RES", v) for v in range(70, 75)]
+
+
+def test_transaction_accepts_the_decade_below_the_target_and_nothing_lower():
+  from opendbc.sunnypilot.car.volkswagen.pq_button_transaction import NativeRelease, PQButtonTransaction, StockFeedback
+
+  def answer(setpoint):
+    tx = PQButtonTransaction(transaction_timeout_s=1.0, feedback_max_age_s=0.12, release_max_age_s=0.12, settle_s=0.08,
+                             model=PQButtonModel("VOLKSWAGEN_CADDY_10_20"))
+
+    def step(t, speed):
+      return tx.update(now=t, target=75, speed_unit="kph", ready=True, active=True, target_fresh=True,
+                       feedback=StockFeedback(speed, t, True), release=NativeRelease(True, t, True))
+    assert step(10.0, 80).button == "DOWN"
+    answers = (step(10.0 + i * 0.02, setpoint) for i in range(1, 30))
+    return tx, next((p for p in answers if p is not None), None)
+
+  tx, press = answer(70)
+  assert tx.blocked_reason is None and press is not None and press.button == "RES"
+  tx, press = answer(60)
+  assert tx.blocked_reason == "unexpected_feedback" and press is None
 
 
 def test_maxi_steps_with_up_and_down_never_res_or_set():

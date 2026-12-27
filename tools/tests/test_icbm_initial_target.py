@@ -4,6 +4,7 @@ Execute production cruise helper and ICBM bodies with native imports replaced.
 These are software observations, not timing or ECU acceptance measurements.
 """
 import ast
+import math
 import struct
 from types import SimpleNamespace as NS
 
@@ -22,7 +23,7 @@ def icbm_controller():
   states = NS(inactive=0, preActive=1, holding=2, increasing=3, decreasing=4)
   buttons = NS(none=0, increase=1, decrease=2)
   ns = {
-    'State': states, 'SendButtonState': buttons, 'DT_CTRL': .01, 'INACTIVE_TIMER': .4,
+    'math': math, 'State': states, 'SendButtonState': buttons, 'DT_CTRL': .01, 'INACTIVE_TIMER': .4,
     'HYST_GAP': 0., 'CRUISE_BUTTON_TIMER': dict.fromkeys(ButtonType, 0),
     'SEND_BUTTONS': {states.increasing: buttons.increase, states.decreasing: buttons.decrease},
     'CV': NS(MS_TO_KPH=3.6, KPH_TO_MS=1 / 3.6, MS_TO_MPH=2.236936, MPH_TO_MS=.44704),

@@ -18,6 +18,9 @@ package.__path__ = [str(ROOT / 'opendbc_repo/opendbc/sunnypilot/car/volkswagen')
 sys.modules[PACKAGE] = package
 pq = importlib.import_module(f'{PACKAGE}.pq_icbm_coordinator')
 model = importlib.import_module(f'{PACKAGE}.pq_button_model')
+# The protocol is tested with a car whose SET is a step of -1 (this private copy of the model only); the short Caddy's own
+# answers are in test_pq_button_model.py.
+model.DEFAULT_LAYOUT['SET'] = model.Effect.FINE
 BUTTON = NS(none=0, increase=1, decrease=2)
 
 
