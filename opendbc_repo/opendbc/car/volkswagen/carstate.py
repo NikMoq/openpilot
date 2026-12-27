@@ -17,6 +17,8 @@ class CarState(CarStateBase):
     self.button_states = {button.event_type: False for button in self.CCP.BUTTONS}
     self.esp_hold_confirmation = False
     self.pq_hold_active = False
+    self.pq_stands = False
+    self.pq_engine_brakes = True
     self.upscale_lead_car_signal = False
     self.eps_stock_values = False
     self.icbm_feedback_snapshot = {
@@ -53,7 +55,7 @@ class CarState(CarStateBase):
     ext_cp = pt_cp if self.CP.networkLocation == NetworkLocation.fwdCamera else cam_cp
 
     if self.CP.flags & VolkswagenFlags.PQ:
-      return self.update_pq(pt_cp, cam_cp, ext_cp)
+      return self.update_pq(pt_cp, cam_cp, ext_cp, can_parsers[Bus.alt])
 
     ret = structs.CarState()
     ret_sp = structs.CarStateSP()
@@ -149,7 +151,7 @@ class CarState(CarStateBase):
     self.frame += 1
     return ret, ret_sp
 
-  def update_pq(self, pt_cp, cam_cp, ext_cp) -> tuple[structs.CarState, structs.CarStateSP]:
+  def update_pq(self, pt_cp, cam_cp, ext_cp, alt_cp) -> tuple[structs.CarState, structs.CarStateSP]:
     ret = structs.CarState()
     ret_sp = structs.CarStateSP()
     self.update_icbm_feedback_snapshot(ext_cp, pt_cp)
@@ -171,6 +173,10 @@ class CarState(CarStateBase):
     ret.gasPressed = pt_cp.vl["Motor_3"]["Fahrpedal_Rohsignal"] > 0
     ret.brake = pt_cp.vl["Bremse_5"]["BR5_Bremsdruck"] / 250.0  # FIXME: this is pressure in Bar, not sure what OP expects
     self.pq_hold_active = bool(pt_cp.vl["Bremse_5"]["ESP_Autohold_active"])
+    self.pq_stands = bool(pt_cp.vl["Bremse_5"]["BR5_Stillstand"])
+    # Missing or older than 0.1 s counts as braking: the brake module keeps its standstill count then, the careful side
+    age = pt_cp.ts_nanos["Bremse_5"]["BR5_Stillstand"] - alt_cp.ts_nanos["Motor_Bremse"]["MOB_Freigabe"]
+    self.pq_engine_brakes = bool(alt_cp.vl["Motor_Bremse"]["MOB_Freigabe"]) or age > 100_000_000
     ret.brakePressed = bool(pt_cp.vl["Motor_2"]["MO2_BLS"])
     ret.parkingBrake = bool(pt_cp.vl["Kombi_1"]["Bremsinfo"])
 
@@ -332,4 +338,6 @@ class CarState(CarStateBase):
       # mLicht_2 (1 Hz) only feeds the two light bits of the lead target frame: never a reason for CAN invalid.
       Bus.pt: CANParser(DBC[CP.carFingerprint][Bus.pt], [("mLicht_2", float("nan"))], CanBus(CP).pt),
       Bus.cam: CANParser(DBC[CP.carFingerprint][Bus.pt], [], CanBus(CP).cam),
+      # Motor_Bremse (50 Hz) is only on the powertrain CAN, the gateway does not pass it on. Never a reason for CAN invalid.
+      Bus.alt: CANParser(DBC[CP.carFingerprint][Bus.pt], [("Motor_Bremse", float("nan"))], CanBus(CP).aux),
     }

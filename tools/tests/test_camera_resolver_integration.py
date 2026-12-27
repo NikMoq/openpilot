@@ -90,7 +90,8 @@ def control(monkeypatch):
   sys.modules['openpilot.sunnypilot'].PARAMS_UPDATE_PERIOD = 1.0
   sys.modules['openpilot.sunnypilot'].IntEnumBase = EnumBase
   sys.modules['openpilot.sunnypilot'].get_sanitize_int_param = lambda key, *_: Params().get(key)
-  stub('cereal', car=car, custom=custom, messaging=NS(SubMaster=object, PubMaster=object))
+  log = NS(LongitudinalPersonality=NS(aggressive=0, standard=1, relaxed=2))
+  stub('cereal', car=car, custom=custom, log=log, messaging=NS(SubMaster=object, PubMaster=object))
   stub('cereal.messaging', SubMaster=object)
   stub('openpilot.common.params', Params=Params)
   stub('openpilot.common.gps', get_gps_location_service=lambda _: 'gps')

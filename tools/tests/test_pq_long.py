@@ -27,11 +27,13 @@ class Car:
     for _ in range(12):   # the parser knows a frame only after it was first asked for, the speed is 0 until then: a drive-off
       self.step(active=False)
 
-  def step(self, awv=None, adr=2, gra=0, accel=1.0, active=True, state="pid", kph=20., hold=0):
+  def step(self, awv=None, adr=2, gra=0, accel=1.0, active=True, state="pid", kph=20., hold=0, engine=None):
     frames = [self.packer.make_can_msg("AWV", 2, awv or {}), self.packer.make_can_msg("ACC_System", 2, {"ACS_Sta_ADR": adr}),
               self.packer.make_can_msg("Motor_2", 0, {"MO2_Sta_GRA": gra}),
               self.packer.make_can_msg("Bremse_1", 0, {"BR1_Rad_kmh": kph}),
-              self.packer.make_can_msg("Bremse_5", 0, {"ESP_Autohold_active": hold})]
+              self.packer.make_can_msg("Bremse_5", 0, {"ESP_Autohold_active": hold, "BR5_Stillstand": kph == 0.})]
+    if engine is not None:
+      frames.append(self.packer.make_can_msg("Motor_Bremse", 1, {"MOB_Freigabe": engine}))
     sent = None
     for _ in range(4):
       self.t += 10_000_000
@@ -89,6 +91,44 @@ def test_drives_off_gently_until_the_hold_is_gone():
   sent = [car.step(accel=1.2, kph=0., hold=i % 2)[1] for i in range(10)] + [car.step(accel=1.2, kph=2., hold=1)[1] for _ in range(30)]
   assert sent == pytest.approx([0.2] * 40, abs=0.003)
   assert [car.step(accel=1.2, kph=4.)[1] for _ in range(50)][-1] == pytest.approx(1.2, abs=0.003)
+
+
+def test_a_car_that_does_not_move_asks_for_the_hold_again():
+  car = Car()
+  car.CI.CS.acc_type = 1
+  real = car.packer.make_can_msg
+  car.packer.make_can_msg = lambda n, b, v: real(n, b, {**v, "ACS_Typ_ACC": 1} if n == "ACC_System" else v)
+  car.step(accel=-2.0, state="stopping", kph=0., hold=1)
+  sent = [car.step(accel=1.2, kph=0., hold=0) for _ in range(100)]
+  wish = [raw >> 38 & 1 for _, _, raw in sent]
+  assert wish[0] == 0 and wish[-1] == 1 and 22 <= wish.index(1) <= 26     # 0.9 s, the module faults after 1.4
+  assert sent[-1][1] == pytest.approx(-2.0, abs=0.003)
+
+
+def test_the_engine_braking_bit_comes_from_the_powertrain_can():
+  car = Car()
+  assert car.CI.CS.pq_engine_brakes                              # no such frame at all: the careful side
+  before = car.step()[0]
+  for engine in (1, 0, 1, 0):
+    CS = car.step(engine=engine)[0]
+    assert car.CI.CS.pq_engine_brakes is bool(engine) and (CS.canValid, CS.canTimeout) == (before.canValid, before.canTimeout)
+  frame = car.packer.make_can_msg("Motor_Bremse", 0, {"MOB_Freigabe": 1})
+  car.CI.update([(car.t, [(frame[0], bytes(frame[1]), frame[2])])])
+  assert not car.CI.CS.pq_engine_brakes                          # not from bus 0
+  states = [(car.step()[0], car.CI.CS.pq_engine_brakes) for _ in range(50)]   # 2 s without the frame
+  assert not states[0][1] and all(brakes for _, brakes in states[3:])
+  assert all((CS.canValid, CS.canTimeout) == (before.canValid, before.canTimeout) for CS, _ in states)
+  alt = car.CI.can_parsers["alt"]
+  assert alt.can_valid and not alt.bus_timeout
+
+
+def test_the_engine_braking_bit_reaches_the_request():
+  car, seen = Car(), []
+  update = car.CI.CC.pq_acc_request.update
+  car.CI.CC.pq_acc_request.update = lambda *a: seen.append(a[-1]) or update(*a)
+  car.step(engine=1)
+  car.step(engine=0)
+  assert seen[0] is True and seen[-1] is False
 
 
 def test_stop_request():

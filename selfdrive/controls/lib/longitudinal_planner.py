@@ -10,7 +10,7 @@ from openpilot.selfdrive.modeld.constants import ModelConstants
 from openpilot.selfdrive.controls.lib.accel_boost import AccelBoost
 from openpilot.selfdrive.controls.lib.curve_speed import CurveSpeed
 from openpilot.selfdrive.controls.lib.longcontrol import LongCtrlState
-from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import LongitudinalMpc, LongitudinalPlanSource
+from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import LongitudinalMpc, LongitudinalPlanSource, get_T_FOLLOW
 from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import T_IDXS as T_IDXS_MPC
 from openpilot.selfdrive.controls.lib.drive_helpers import CONTROL_N, get_accel_from_plan, should_stop
 from openpilot.selfdrive.car.cruise import V_CRUISE_MAX, V_CRUISE_UNSET
@@ -144,7 +144,8 @@ class LongitudinalPlanner(LongitudinalPlannerSP):
       launch = self.lead_launch.update(self.pull_up_allowed(sm, reset_state) and stop_behind is None and
                                        not (cruise_should_stop or output_should_stop_e2e), sm['carState'],
                                        sm['radarState'].leadOne, output_a_target,
-                                       min(self.a_cruise, sm['modelV2'].action.desiredAcceleration))
+                                       min(self.a_cruise, sm['modelV2'].action.desiredAcceleration), personality,
+                                       get_T_FOLLOW(personality))
     if launch is not None:
       output_a_target = min(launch, self.a_cruise)
       self.mpc.source = LongitudinalPlanSource.lead0
