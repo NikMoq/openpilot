@@ -17,6 +17,7 @@ from openpilot.common.time_helpers import system_time_valid
 from openpilot.common.markdown import parse_markdown
 from openpilot.common.swaglog import cloudlog
 from openpilot.selfdrive.selfdrived.alertmanager import set_offroad_alert
+from openpilot.sunnypilot.diag.git_proxy import drop_legacy_proxy, git_env
 from openpilot.system.hardware import AGNOS, HARDWARE
 from openpilot.system.version import get_build_metadata, SP_BRANCH_MIGRATIONS
 
@@ -68,7 +69,7 @@ def write_time_to_param(params, param) -> None:
   params.put(param, t)
 
 def run(cmd: list[str], cwd: str = None) -> str:
-  return subprocess.check_output(cmd, cwd=cwd, stderr=subprocess.STDOUT, encoding='utf8')
+  return subprocess.check_output(cmd, cwd=cwd, env=git_env(), stderr=subprocess.STDOUT, encoding='utf8')
 
 
 def set_consistent_flag(consistent: bool) -> None:
@@ -449,6 +450,13 @@ def main() -> None:
 
     # set initial state
     params.put("UpdaterState", "idle")
+
+    # Before the overlay is made: a change of .git after that cancels the installation at the next start.
+    try:
+      if drop_legacy_proxy(Path(BASEDIR)):
+        cloudlog.event("updater: removed the git proxy of an earlier version")
+    except (OSError, subprocess.SubprocessError):
+      cloudlog.exception("updater: could not check the git proxy of an earlier version")
 
     # Run the update loop
     first_run = True

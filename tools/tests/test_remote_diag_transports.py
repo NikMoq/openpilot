@@ -224,7 +224,7 @@ def test_route_modes_apply_git_and_osm_and_revert(tmp_path, root):
   calls = []
   bridge = FakeBridge(up=True)
   config = egress_config({"updates": "auto", "osm": "bridge"}, root)
-  manager = egress.EgressManager(config, root, helper_factory=lambda *a: bridge, repo=tmp_path,
+  manager = egress.EgressManager(config, root, helper_factory=lambda *a: bridge,
                                  git_set=lambda repo, url: calls.append(url))
   assert manager.step() == {"bridge": "up", "routes": {"updates": "bridge", "osm": "bridge"}}
   assert calls == ["socks5h://127.0.0.1:1088"]
@@ -242,7 +242,7 @@ def test_bridge_failure_backs_off_and_direct_only_needs_no_bridge(tmp_path, root
   clock = [0.]
   bridge = FakeBridge(up=False)
   config = egress_config({"updates": "auto"}, root)
-  manager = egress.EgressManager(config, root, helper_factory=lambda *a: bridge, repo=tmp_path,
+  manager = egress.EgressManager(config, root, helper_factory=lambda *a: bridge,
                                  git_set=lambda repo, url: None, clock=lambda: clock[0])
   assert manager.step()["bridge"] == "down" and bridge.started == 1
   manager.step()
@@ -251,7 +251,7 @@ def test_bridge_failure_backs_off_and_direct_only_needs_no_bridge(tmp_path, root
   manager.step()
   assert bridge.started == 2
   direct = egress.EgressManager(egress_config({"updates": "direct", "osm": "direct"}, root), root,
-                                helper_factory=lambda *a: pytest.fail("no bridge needed"), repo=tmp_path,
+                                helper_factory=lambda *a: pytest.fail("no bridge needed"),
                                 git_set=lambda repo, url: None)
   assert direct.step()["bridge"] == "off"
 
